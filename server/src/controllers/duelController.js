@@ -1,0 +1,370 @@
+const pool = require('../config/db');
+const codeforcesService = require('../services/codeforcesService');
+const eloService = require('../services/eloService');
+
+/**
+ * Clashforces-style Duel Controller
+ */
+class DuelController {
+  /**
+   * Create a new duel room (requires verified CF handle)
+   */
+  async createDuelRoom(req, res) {
+    try {
+      const userId = req.user.id;
+
+      // 1. Verify user has CF verified
+      const [users] = await pool.query('SELECT cf_handle, cf_verified, duel_rating FROM users WHERE id = ?', [userId]);
+      if (users.length === 0 || !users[0].cf_verified || !users[0].cf_handle) {
+        return res.status(403).json({
+          message: 'يجب عليك أولاً ربط وتوثيق حسابك على Codeforces قبل إنشاء أو دخول أي دويل.'
+        });
+      }
+
+      const {
+        problemCount = 1,
+        minRating = 1000,
+        maxRating = 1500,
+        tags = [],
+        durationMinutes,
+        isRanked = true
+      } = req.body;
+
+      // Cancel any abandoned unstarted rooms created by this user
+      await pool.query(
+        `UPDATE matches SET result = 'cancelled' 
+         WHERE player1_id = ? AND start_time IS NULL AND result = 'in_progress'`,
+        [userId]
+      );
+
+      const pCount = Math.max(1, parseInt(problemCount, 10) || 1);
+      // Duration strictly proportional to problem count: 15 minutes per problem by default
+      const finalDurationMinutes = durationMinutes ? parseInt(durationMinutes, 10) : (pCount * 15);
+      const durationSeconds = finalDurationMinutes * 60;
+
+      // 2. Fetch problems matching criteria and strictly slice to pCount
+      const fetchedProblems = await codeforcesService.getRandomProblems(
+        pCount,
+        parseInt(minRating, 10),
+        parseInt(maxRating, 10),
+        tags
+      );
+      const problems = fetchedProblems.slice(0, pCount);
+
+      // 3. Generate unique room code
+      const roomCode = 'CF-' + Math.random().toString(36).substring(2, 8).toUpperCase();
+
+      const mainProblem = problems[0] || {};
+      const [result] = await pool.query(
+        `INSERT INTO matches (
+           room_code, player1_id, cf_contest_id, cf_index, problem_name, 
+           problem_rating, problem_tags, problem_url, duration_seconds, is_ranked, result
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'in_progress')`,
+        [
+          roomCode,
+          userId,
+          mainProblem.contestId || 1899,
+          mainProblem.index || 'A',
+          mainProblem.name || 'Competitive Duel',
+          mainProblem.rating || 1200,
+          JSON.stringify(problems), // store strictly selected problems list in JSON
+          mainProblem.url || '',
+          durationSeconds,
+          isRanked
+        ]
+      );
+
+      return res.status(201).json({
+        message: 'تم إنشاء غرفة الدويل بنجاح.',
+        matchId: result.insertId,
+        roomCode,
+        problems
+      });
+    } catch (error) {
+      console.error('[Duel Create Error]', error);
+      return res.status(500).json({ message: 'حدث خطأ أثناء إنشاء الغرفة', error: error.message });
+    }
+  }
+
+  /**
+   * Join an existing duel room
+   */
+  async joinDuelRoom(req, res) {
+    try {
+      const userId = req.user.id;
+
+      // Check CF verified
+      const [users] = await pool.query('SELECT cf_handle, cf_verified FROM users WHERE id = ?', [userId]);
+      if (users.length === 0 || !users[0].cf_verified || !users[0].cf_handle) {
+        return res.status(403).json({
+          message: 'يجب ربط وتوثيق حساب Codeforces أولاً للدخول في الدويل.'
+        });
+      }
+
+      const { roomCode } = req.body;
+      const [matches] = await pool.query(
+        'SELECT * FROM matches WHERE room_code = ? AND result = "in_progress"',
+        [roomCode]
+      );
+      if (matches.length === 0) {
+        return res.status(404).json({ message: 'الغرفة غير موجودة أو انتهت المبارزة بالفعل.' });
+      }
+
+      const match = matches[0];
+      if (match.player1_id === userId) {
+        return res.json({ message: 'أنت منشئ هذه الغرفة.', matchId: match.id, roomCode: match.room_code });
+      }
+
+      if (match.player2_id && match.player2_id !== userId) {
+        return res.status(400).json({ message: 'الغرفة ممتلئة باثنين من اللاعبين بالفعل.' });
+      }
+
+      // Assign Player 2
+      await pool.query('UPDATE matches SET player2_id = ? WHERE id = ?', [userId, match.id]);
+
+      return res.json({
+        message: 'تم الانضمام للغرفة بنجاح.',
+        matchId: match.id,
+        roomCode: match.room_code
+      });
+    } catch (error) {
+      console.error('[Duel Join Error]', error);
+      return res.status(500).json({ message: 'فشل الانضمام للغرفة', error: error.message });
+    }
+  }
+
+  /**
+   * Get Duel Details
+   */
+  async getDuelDetails(req, res) {
+    try {
+      const { id } = req.params;
+      const [matches] = await pool.query(
+        `SELECT m.*, 
+                u1.username AS player1_name, u1.display_name AS p1_display, u1.cf_handle AS p1_cf, u1.duel_rating AS p1_rating, u1.avatar_url AS p1_avatar,
+                u2.username AS player2_name, u2.display_name AS p2_display, u2.cf_handle AS p2_cf, u2.duel_rating AS p2_rating, u2.avatar_url AS p2_avatar
+         FROM matches m
+         LEFT JOIN users u1 ON m.player1_id = u1.id
+         LEFT JOIN users u2 ON m.player2_id = u2.id
+         WHERE m.id = ? OR m.room_code = ?`,
+        [id, id]
+      );
+
+      if (matches.length === 0) {
+        return res.status(404).json({ message: 'المبارزة غير موجودة' });
+      }
+
+      const match = matches[0];
+      let problems = [];
+      if (Array.isArray(match.problem_tags)) {
+        problems = match.problem_tags;
+      } else if (typeof match.problem_tags === 'string') {
+        try { problems = JSON.parse(match.problem_tags); } catch (e) { problems = []; }
+      }
+      if (!Array.isArray(problems) || problems.length === 0) {
+        problems = [{
+          id: 'p_1',
+          name: match.problem_name,
+          contestId: match.cf_contest_id,
+          index: match.cf_index,
+          rating: match.problem_rating,
+          url: match.problem_url
+        }];
+      }
+
+      return res.json({
+        ...match,
+        problems
+      });
+    } catch (error) {
+      return res.status(500).json({ message: 'فشل جلب بيانات الدويل', error: error.message });
+    }
+  }
+
+  /**
+   * Start match (Triggered when both players press Ready)
+   */
+  async startMatch(req, res) {
+    try {
+      const { id } = req.params;
+      await pool.query('UPDATE matches SET start_time = NOW() WHERE id = ?', [id]);
+      return res.json({ success: true, message: 'بدأت المبارزة الآن! تم تفعيل التايمر.' });
+    } catch (error) {
+      return res.status(500).json({ message: 'فشل بدء المبارزة' });
+    }
+  }
+
+  /**
+   * Check submissions & detect winner via Codeforces API
+   */
+  async checkDuelSubmissions(req, res) {
+    try {
+      const { id } = req.params;
+      const [matches] = await pool.query(
+        `SELECT m.*, 
+                u1.cf_handle AS p1_cf, u1.display_name AS p1_display, u1.username AS p1_username, u1.duel_rating AS p1_rating,
+                u2.cf_handle AS p2_cf, u2.display_name AS p2_display, u2.username AS p2_username, u2.duel_rating AS p2_rating
+         FROM matches m
+         JOIN users u1 ON m.player1_id = u1.id
+         LEFT JOIN users u2 ON m.player2_id = u2.id
+         WHERE m.id = ?`,
+        [id]
+      );
+
+      if (matches.length === 0) return res.status(404).json({ message: 'المبارزة غير موجودة' });
+      const match = matches[0];
+
+      if (match.result !== 'in_progress' || !match.player2_id || !match.start_time) {
+        return res.json({ status: match.result, winner_id: match.winner_id });
+      }
+
+      // Delegate to submissionWatcher for thorough checking & live broadcasting
+      const submissionWatcher = require('../services/submissionWatcher');
+      await submissionWatcher.checkMatchSubmissions(match);
+
+      // Fetch refreshed match
+      const [refreshed] = await pool.query('SELECT * FROM matches WHERE id = ?', [id]);
+      const current = refreshed[0];
+
+      return res.json({
+        status: current.result,
+        winner_id: current.winner_id,
+        start_time: current.start_time,
+        end_time: current.end_time
+      });
+    } catch (error) {
+      console.error('[Poll Error]', error);
+      return res.status(500).json({ message: 'فشل فحص الحلول', error: error.message });
+    }
+  }
+
+  /**
+   * Get active duel for logged-in user if exists
+   */
+  async getActiveDuel(req, res) {
+    try {
+      const userId = req.user.id;
+      const [matches] = await pool.query(
+        `SELECT m.*, 
+                u1.username AS player1_name, u1.display_name AS p1_display, u1.cf_handle AS p1_cf, u1.duel_rating AS p1_rating, u1.avatar_url AS p1_avatar,
+                u2.username AS player2_name, u2.display_name AS p2_display, u2.cf_handle AS p2_cf, u2.duel_rating AS p2_rating, u2.avatar_url AS p2_avatar
+         FROM matches m
+         LEFT JOIN users u1 ON m.player1_id = u1.id
+         LEFT JOIN users u2 ON m.player2_id = u2.id
+         WHERE (m.player1_id = ? OR m.player2_id = ?) 
+           AND m.result = 'in_progress'
+         ORDER BY m.id DESC LIMIT 1`,
+        [userId, userId]
+      );
+
+      if (matches.length === 0) {
+        return res.json({ activeDuel: null });
+      }
+
+      const match = matches[0];
+      let problems = [];
+      if (Array.isArray(match.problem_tags)) {
+        problems = match.problem_tags;
+      } else if (typeof match.problem_tags === 'string') {
+        try { problems = JSON.parse(match.problem_tags); } catch (e) { problems = []; }
+      }
+      if (!Array.isArray(problems) || problems.length === 0) {
+        problems = [{
+          id: 'p_1',
+          name: match.problem_name,
+          contestId: match.cf_contest_id,
+          index: match.cf_index,
+          rating: match.problem_rating,
+          url: match.problem_url
+        }];
+      }
+
+      return res.json({
+        activeDuel: {
+          ...match,
+          problems
+        }
+      });
+    } catch (error) {
+      console.error('[Get Active Duel Error]', error);
+      return res.status(500).json({ message: 'فشل استرجاع المبارزة النشطة', error: error.message });
+    }
+  }
+
+  /**
+   * Leave or Cancel Duel
+   */
+  async leaveOrCancelDuel(req, res) {
+    try {
+      const userId = req.user.id;
+      const { id } = req.params;
+      const [matches] = await pool.query('SELECT * FROM matches WHERE id = ?', [id]);
+      if (matches.length === 0) return res.status(404).json({ message: 'المبارزة غير موجودة' });
+      const match = matches[0];
+
+      if (match.player1_id === userId && !match.start_time) {
+        await pool.query('UPDATE matches SET result = "cancelled" WHERE id = ?', [id]);
+        return res.json({ message: 'تم إلغاء الغرفة بنجاح.', cancelled: true });
+      } else if (match.player2_id === userId && !match.start_time) {
+        await pool.query('UPDATE matches SET player2_id = NULL, p2_ready = FALSE WHERE id = ?', [id]);
+        return res.json({ message: 'تمت مغادرة الغرفة بنجاح.', left: true });
+      } else if (match.result === 'in_progress' && match.start_time) {
+        // Forfeit if match is running
+        const isP1 = match.player1_id === userId;
+        const forfeitResult = isP1 ? 'forfeit_p1' : 'forfeit_p2';
+        const winnerId = isP1 ? match.player2_id : match.player1_id;
+        await pool.query('UPDATE matches SET result = ?, winner_id = ?, end_time = NOW() WHERE id = ?', [forfeitResult, winnerId, id]);
+        return res.json({ message: 'انسحبت من المباراة.', forfeited: true });
+      }
+
+      return res.json({ message: 'تم الخروج' });
+    } catch (error) {
+      console.error('[Leave Duel Error]', error);
+      return res.status(500).json({ message: 'حدث خطأ أثناء المغادرة', error: error.message });
+    }
+  }
+
+  /**
+   * Get all live submissions for a match
+   */
+  async getMatchSubmissions(req, res) {
+    try {
+      const { id } = req.params;
+      const [submissions] = await pool.query(
+        `SELECT s.*, u.display_name, u.username, u.cf_handle
+         FROM submissions s
+         JOIN users u ON s.user_id = u.id
+         WHERE s.match_id = ?
+         ORDER BY s.submitted_at DESC`,
+        [id]
+      );
+      return res.json(submissions);
+    } catch (error) {
+      console.error('[Get Submissions Error]', error);
+      return res.status(500).json({ message: 'فشل جلب سجل الحلول', error: error.message });
+    }
+  }
+
+  /**
+   * Get all persistent chat messages for a match
+   */
+  async getDuelChat(req, res) {
+    try {
+      const { id } = req.params;
+      const [messages] = await pool.query(
+        `SELECT sender_name AS sender, message AS text, 
+                DATE_FORMAT(created_at, '%H:%i') AS time 
+         FROM duel_messages 
+         WHERE match_id = ? 
+         ORDER BY id ASC`,
+        [id]
+      );
+      return res.json(messages);
+    } catch (error) {
+      console.error('[Get Chat Error]', error);
+      return res.status(500).json({ message: 'فشل جلب رسائل الشات', error: error.message });
+    }
+  }
+}
+
+module.exports = new DuelController();

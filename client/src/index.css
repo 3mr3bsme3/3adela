@@ -1,0 +1,41 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  font-family: 'Cairo', 'Inter', sans-serif;
+  background-color: #080811;
+  color: #E2E8F0;
+}
+
+.font-gaming {
+  font-family: 'Orbitron', 'Inter', sans-serif;
+}
+
+.cyber-card {
+  background: rgba(18, 17, 34, 0.75);
+  border: 1px solid rgba(139, 92, 246, 0.22);
+  backdrop-filter: blur(14px);
+  transition: all 0.25s ease-in-out;
+}
+
+.cyber-card:hover {
+  border-color: rgba(0, 245, 255, 0.5);
+  box-shadow: 0 0 20px rgba(0, 245, 255, 0.15);
+}
+
+/* Custom Cyber Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #080811;
+}
+::-webkit-scrollbar-thumb {
+  background: #2D2B52;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #8B5CF6;
+}

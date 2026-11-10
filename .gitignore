@@ -1,0 +1,70 @@
+# ==========================================
+# 3adela Platform (منصة عديلة) - Git Ignore
+# ==========================================
+
+# Dependencies (Node.js)
+node_modules/
+*/node_modules/
+client/node_modules/
+server/node_modules/
+package-lock.json.backup
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-store/
+
+# Environment Variables & Secrets (CRITICAL)
+.env
+.env.*
+*.env
+server/.env
+client/.env
+server/.env.local
+server/.env.development.local
+server/.env.test.local
+server/.env.production.local
+
+# Build outputs
+dist/
+build/
+client/dist/
+client/build/
+.output/
+
+# Cache directories
+.cache/
+.vite/
+client/.vite/
+.parcel-cache/
+.eslintcache/
+
+# User uploads & temporary files
+server/uploads/*
+!server/uploads/.gitkeep
+uploads/*
+*.log
+logs/
+*.tmp
+*.temp
+
+# OS Generated Files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+[Dd]esktop.ini
+
+# IDE & Editor files
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 120" width="100%" height="100%" fill="none">
+  <defs>
+    <!-- Gradients -->
+    <linearGradient id="neonGlow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00F5FF" />
+      <stop offset="50%" stop-color="#8B5CF6" />
+      <stop offset="100%" stop-color="#EC4899" />
+    </linearGradient>
+
+    <linearGradient id="shieldGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1E1338" />
+      <stop offset="100%" stop-color="#0B0B16" />
+    </linearGradient>
+
+    <linearGradient id="textGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="70%" stop-color="#E0E7FF" />
+      <stop offset="100%" stop-color="#A78BFA" />
+    </linearGradient>
+
+    <linearGradient id="cyanAccent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#00F5FF" />
+      <stop offset="100%" stop-color="#3B82F6" />
+    </linearGradient>
+
+    <!-- Filters -->
+    <filter id="glowFilter" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="3.5" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+
+    <filter id="neonShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#8B5CF6" flood-opacity="0.45" />
+    </filter>
+  </defs>
+
+  <!-- ================= LOGO ICON / EMBLEM ================= -->
+  <g transform="translate(15, 10)" filter="url(#neonShadow)">
+    <!-- Outer Cyber Hexagon / Shield -->
+    <polygon points="50,2 92,24 92,72 50,96 8,72 8,24" 
+             fill="url(#shieldGrad)" 
+             stroke="url(#neonGlow)" 
+             stroke-width="3" 
+             stroke-linejoin="round"/>
+    
+    <!-- Inner Accent Lines (Brackets / Cyber Geometry) -->
+    <polygon points="50,10 84,28 84,68 50,88 16,68 16,28" 
+             fill="#131127" 
+             stroke="#6366F1" 
+             stroke-width="1.2" 
+             stroke-opacity="0.5"/>
+
+    <!-- Hooded Esports Warrior Silhouette -->
+    <!-- Hood Cape -->
+    <path d="M50 16 C34 16 26 28 26 44 C26 56 32 68 38 76 L50 82 L62 76 C68 68 74 56 74 44 C74 28 66 16 50 16 Z" 
+          fill="#1C1A38" 
+          stroke="#8B5CF6" 
+          stroke-width="2"/>
+    
+    <!-- Cyber Mask / Visor -->
+    <polygon points="50,34 66,48 58,66 50,72 42,66 34,48" 
+          fill="#0D0B18" 
+          stroke="#00F5FF" 
+          stroke-width="1.8"/>
+
+    <!-- Glowing Cyber Eyes / Code Angle Brackets < > -->
+    <!-- Left Eye (<) -->
+    <polyline points="44,48 40,51 44,54" 
+              fill="none" 
+              stroke="#00F5FF" 
+              stroke-width="2.5" 
+              stroke-linecap="round" 
+              stroke-linejoin="round"
+              filter="url(#glowFilter)"/>
+    <!-- Right Eye (>) -->
+    <polyline points="56,48 60,51 56,54" 
+              fill="none" 
+              stroke="#00F5FF" 
+              stroke-width="2.5" 
+              stroke-linecap="round" 
+              stroke-linejoin="round"
+              filter="url(#glowFilter)"/>
+
+    <!-- Center Slash / / Symbolizing "Code & Victory" -->
+    <line x1="48" y1="62" x2="52" y2="58" 
+          stroke="#EC4899" 
+          stroke-width="2" 
+          stroke-linecap="round"
+          filter="url(#glowFilter)"/>
+
+    <!-- Geometric Crown Accent -->
+    <polygon points="50,8 55,16 45,16" fill="#00F5FF" filter="url(#glowFilter)"/>
+  </g>
+
+  <!-- ================= BRAND TYPOGRAPHY ================= -->
+  <!-- Main Name: 3adela -->
+  <g transform="translate(125, 20)">
+    <!-- Number 3 with Neon Cyan Highlight -->
+    <text x="0" y="58" 
+          font-family="'Inter', 'Segoe UI', 'Montserrat', -apple-system, sans-serif" 
+          font-size="56" 
+          font-weight="900" 
+          letter-spacing="-1.5" 
+          fill="url(#cyanAccent)"
+          filter="url(#glowFilter)">3</text>
+    
+    <!-- Rest of name: adela -->
+    <text x="34" y="58" 
+          font-family="'Inter', 'Segoe UI', 'Montserrat', -apple-system, sans-serif" 
+          font-size="56" 
+          font-weight="900" 
+          letter-spacing="-1.5" 
+          fill="url(#textGrad)">adela</text>
+
+    <!-- Platform Badge -->
+    <rect x="200" y="24" width="76" height="22" rx="6" 
+          fill="#8B5CF6" fill-opacity="0.2" 
+          stroke="#8B5CF6" stroke-width="1.2"/>
+    <text x="238" y="39" 
+          font-family="'Inter', 'Segoe UI', sans-serif" 
+          font-size="10.5" 
+          font-weight="700" 
+          letter-spacing="1.5" 
+          text-anchor="middle" 
+          fill="#C4B5FD">ARENA</text>
+
+    <!-- Arabic Subtitle -->
+    <text x="2" y="84" 
+          font-family="'Tajawal', 'Cairo', 'Segoe UI', sans-serif" 
+          font-size="15" 
+          font-weight="700" 
+          fill="#94A3B8" 
+          letter-spacing="0.5">
+      عديلة <tspan fill="#64748B" font-size="12" font-weight="400">| The Ultimate CP Duel &amp; Tournament Battleground</tspan>
+    </text>
+  </g>
+</svg>
+
