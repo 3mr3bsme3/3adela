@@ -1085,3 +1085,106 @@ html[dir='rtl'] .glow-btn:hover:not(:disabled)::after { transform: translateX(-3
 }
 
 
+
+/* =============================================================================
+   LIGHT MODE STYLING (White / Clean Cyber Theme)
+   ============================================================================= */
+
+html.light body {
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+
+html.light .app-shell {
+  background:
+    radial-gradient(60% 50% at 15% 20%, rgba(59, 130, 246, 0.08), transparent 70%),
+    radial-gradient(50% 45% at 90% 80%, rgba(239, 68, 68, 0.06), transparent 70%),
+    #f8fafc;
+  color: #0f172a;
+}
+
+html.light .app-shell::before {
+  opacity: 0.08;
+  filter: blur(4px) invert(1);
+}
+
+html.light .app-shell::after {
+  background-image:
+    linear-gradient(rgba(15, 23, 42, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(15, 23, 42, 0.04) 1px, transparent 1px);
+}
+
+html.light aside {
+  background: rgba(255, 255, 255, 0.95) !important;
+  border-color: rgba(226, 232, 240, 0.9) !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.04) !important;
+}
+
+html.light header {
+  background: rgba(255, 255, 255, 0.92) !important;
+  border-color: rgba(226, 232, 240, 0.9) !important;
+  color: #0f172a !important;
+}
+
+html.light .dash-card {
+  background: rgba(255, 255, 255, 0.92) !important;
+  border-color: rgba(226, 232, 240, 0.9) !important;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05) !important;
+  color: #0f172a !important;
+}
+
+html.light .bg-\[\#080811\],
+html.light .bg-\[\#0a0e1a\]\/80,
+html.light .bg-\[\#080b12\]\/90,
+html.light .bg-slate-900,
+html.light .bg-slate-900\/60,
+html.light .bg-slate-900\/80,
+html.light .bg-slate-900\/90 {
+  background-color: rgba(255, 255, 255, 0.95) !important;
+  border-color: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
+html.light .bg-slate-800,
+html.light .bg-slate-800\/30,
+html.light .bg-slate-800\/40,
+html.light .bg-slate-800\/60 {
+  background-color: #f1f5f9 !important;
+  border-color: #e2e8f0 !important;
+}
+
+html.light .text-white {
+  color: #0f172a !important;
+}
+
+html.light .text-slate-300,
+html.light .text-slate-200 {
+  color: #334155 !important;
+}
+
+html.light .text-slate-400 {
+  color: #64748b !important;
+}
+
+html.light .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+html.light .border-white\/10 {
+  border-color: rgba(226, 232, 240, 0.9) !important;
+}
+
+html.light .border-slate-800,
+html.light .border-slate-800\/60,
+html.light .border-slate-700,
+html.light .border-slate-700\/40 {
+  border-color: #e2e8f0 !important;
+}
+
+html.light input,
+html.light textarea,
+html.light select {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}

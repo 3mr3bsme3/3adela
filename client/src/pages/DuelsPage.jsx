@@ -23,10 +23,14 @@ import {
   Sliders,
   Tag,
   Hash,
-  UserCheck
+  UserCheck,
+  Eye
 } from 'lucide-react';
 import api from '../services/api';
 import socket from '../services/socket';
+import DuelMediaRoom from '../components/DuelMediaRoom';
+import CfVerificationPrompt from '../components/CfVerificationPrompt';
+import CopyButton from '../components/CopyButton';
 
 export default function DuelsPage({ user, onRequireLogin, onRequireVerification }) {
   // Restore active duel from localStorage if exists
@@ -95,8 +99,19 @@ export default function DuelsPage({ user, onRequireLogin, onRequireVerification 
     }
   };
 
-  // 1. Sync & Restore Active Duel from backend on mount
+  // 1. Sync & Restore Active Duel from backend on mount (or check ?spectate=)
   useEffect(() => {
+    const searchParams = new URLSearchParams(window.location.search);
+    const spectateCode = searchParams.get('spectate');
+    if (spectateCode) {
+      api.get(`/duels/${spectateCode}`).then(res => {
+        if (res.data) {
+          setActiveDuel({ ...res.data, isSpectatorMode: true });
+        }
+      }).catch(() => {});
+      return;
+    }
+
     if (!user) return;
 
     api.get('/duels/active')
@@ -290,6 +305,46 @@ export default function DuelsPage({ user, onRequireLogin, onRequireVerification 
       setMessages(prev => [...prev, msg]);
     };
 
+    // Player Left Room Event
+    const onPlayerLeft = ({ userId: leftUserId, username: leftUsername }) => {
+      if (leftUserId !== user?.id) {
+        setMessages(prev => [
+          ...prev,
+          { sender: 'System', text: `⚠️ غادر ${leftUsername || 'المنافس'} الغرفة.`, time: 'الآن' }
+        ]);
+
+        // Sync fresh match state from DB
+        api.get(`/duels/${activeDuel.id}`).then(res => {
+          if (res.data) {
+            setActiveDuel(res.data);
+            setP1Ready(Boolean(res.data.p1_ready));
+            setP2Ready(Boolean(res.data.p2_ready));
+          }
+        }).catch(() => {});
+      }
+    };
+
+    // Player Disconnected Event
+    const onPlayerDisconnected = ({ userId: dcUserId, username: dcUsername }) => {
+      if (dcUserId !== user?.id) {
+        setMessages(prev => [
+          ...prev,
+          { sender: 'System', text: `⚠️ فقد ${dcUsername || 'المنافس'} الاتصال بالإنترنت مؤقتاً...`, time: 'الآن' }
+        ]);
+      }
+    };
+
+    // Room Cancelled Event
+    const onRoomCancelled = ({ message: cancelMsg }) => {
+      localStorage.removeItem('3adela_active_duel');
+      setActiveDuel(null);
+      setP1Ready(false);
+      setP2Ready(false);
+      setMatchStarted(false);
+      setCountdownSeconds(null);
+      setErrorMsg(cancelMsg || 'تم إغلاق الغرفة من قِبل المنشئ.');
+    };
+
     socket.on('match_state_updated', onMatchStateUpdated);
     socket.on('ready_status_changed', onReadyStatusChanged);
     socket.on('duel_countdown_tick', onCountdownTick);
@@ -298,6 +353,9 @@ export default function DuelsPage({ user, onRequireLogin, onRequireVerification 
     socket.on('duel_submission_event', onSubmissionEvent);
     socket.on('duel_concluded', onDuelConcluded);
     socket.on('new_chat_message', onNewChatMessage);
+    socket.on('player_left', onPlayerLeft);
+    socket.on('player_disconnected', onPlayerDisconnected);
+    socket.on('room_cancelled', onRoomCancelled);
 
     return () => {
       socket.off('match_state_updated', onMatchStateUpdated);
@@ -308,6 +366,9 @@ export default function DuelsPage({ user, onRequireLogin, onRequireVerification 
       socket.off('duel_submission_event', onSubmissionEvent);
       socket.off('duel_concluded', onDuelConcluded);
       socket.off('new_chat_message', onNewChatMessage);
+      socket.off('player_left', onPlayerLeft);
+      socket.off('player_disconnected', onPlayerDisconnected);
+      socket.off('room_cancelled', onRoomCancelled);
     };
   }, [activeDuel?.id, user]);
 
@@ -479,12 +540,21 @@ export default function DuelsPage({ user, onRequireLogin, onRequireVerification 
   };
 
   // 7. Explicit Leave / Cancel Room
-  const handleLeaveRoom = async () => {
+  const handleLeaveRoom = async (cancel = false) => {
     if (!activeDuel || !user) return;
-    if (!window.confirm('هل أنت متأكد من مغادرة هذه الغرفة؟')) return;
+    const isP1 = user.id === activeDuel.player1_id;
+    const isAlone = isP1 && !activeDuel.player2_id && !matchStarted;
+
+    const confirmText = cancel
+      ? 'هل أنت متأكد من إلغاء الغرفة نهائياً وحذفها؟'
+      : (isAlone
+          ? 'هل أنت متأكد من مغادرة شاشة الغرفة؟ (ستبقى الغرفة مفتوحة ويمكنك أو لمنافسك الانضمام إليها بالكود).'
+          : 'هل أنت متأكد من مغادرة هذه الغرفة؟');
+
+    if (!window.confirm(confirmText)) return;
 
     try {
-      await api.post(`/duels/${activeDuel.id}/leave`);
+      await api.post(`/duels/${activeDuel.id}/leave${cancel ? '?cancel=true' : ''}`);
       socket.emit('leave_duel_room', {
         roomId: activeDuel.id,
         userId: user.id,
@@ -601,20 +671,24 @@ export default function DuelsPage({ user, onRequireLogin, onRequireVerification 
                   <span className="text-sky-300">انتهت المبارزة بالتعادل!</span>
                 ) : isUserWinner ? (
                   <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-500">
-                    مبروك! لقد فزت في المبارزة! 🎉
+                    {matchOutcome.isForfeit ? 'فوز بالانسحاب! مبروك 🎉' : 'مبروك! لقد فزت في المبارزة! 🎉'}
                   </span>
                 ) : (
                   <span className="text-transparent bg-clip-text bg-gradient-to-r from-red-400 via-red-300 to-slate-200">
-                    عديلة ي فنان سقط 💔
+                    {matchOutcome.isForfeit ? 'انسحاب وخسارة الجولة 💔' : 'عديلة ي فنان سقط 💔'}
                   </span>
                 )}
               </h2>
               <p className="text-xs text-slate-300 max-w-md mx-auto leading-relaxed">
                 {matchOutcome.isDraw
                   ? 'انتهى الوقت المحدد للمبارزة وتساوت نتائج المتنافسين.'
-                  : isUserWinner
-                    ? `أداء أسطوري! قمت بحل المسألة والوصول إلى Accepted على Codeforces بنجاح قبل المنافس.`
-                    : `قام ${matchOutcome.winnerName || 'المنافس'} بحل المسألة أولاً ونيل الـ Accepted. حظاً أوفر في المرة القادمة!`}
+                  : matchOutcome.isForfeit
+                    ? (isUserWinner
+                        ? `انسحب منافسك (${matchOutcome.loserName || 'الخصم'}) من الغرفة وتعتبر أنت الفائز في هذه المبارزة رسمياً!`
+                        : 'لقد قمت بمغادرة الغرفة والانسحاب من المباراة واعتبرت خاسراً.')
+                    : (isUserWinner
+                        ? 'أداء أسطوري! قمت بحل المسألة والوصول إلى Accepted على Codeforces بنجاح قبل المنافس.'
+                        : `قام ${matchOutcome.winnerName || 'المنافس'} بحل المسألة أولاً ونيل الـ Accepted. حظاً أوفر في المرة القادمة!`)}
               </p>
             </div>
 
@@ -683,6 +757,15 @@ export default function DuelsPage({ user, onRequireLogin, onRequireVerification 
 
       {/* ================= LOBBY: 12-COL DASHBOARD GRID ================= */}
       {!activeDuel ? (
+        !isCfVerified ? (
+          <div className="py-8">
+            <CfVerificationPrompt
+              onGoToSettings={onRequireVerification}
+              title="توثيق حساب Codeforces مطلوب لخوض مبارزات 1v1"
+              message="لإنشاء غرفة مبارزة فردية 1v1 أو الانضمام لمنافسة لاعب آخر، يجب توثيق حساب Codeforces الخاص بك أولاً ليتمكن النظام من مراقبة وحساب حلولكما لحظياً."
+            />
+          </div>
+        ) : (
         <div className="grid grid-cols-1 min-[900px]:grid-cols-12 gap-4 items-stretch">
           {/* Right (~2/3): HERO CARD (spans 3 rows in Custom Room mode to match Handle + Duration + Problems Count) */}
           <div className={`dash-card dash-card--hero min-[900px]:col-span-8 ${lobbyTab === 'create' ? 'min-[900px]:row-span-3' : 'min-[900px]:row-span-2'} flex flex-col justify-between overflow-hidden`}>
@@ -935,6 +1018,7 @@ export default function DuelsPage({ user, onRequireLogin, onRequireVerification 
             </form>
           )}
         </div>
+        )
       ) : (
         /* ================= ACTIVE ROOM & LOBBY VIEW ================= */
         <div className="room-stage-grid room-stage-fade">
@@ -975,9 +1059,23 @@ export default function DuelsPage({ user, onRequireLogin, onRequireVerification 
                   </button>
                 )}
 
-                {/* Leave / Cancel Room */}
+                {/* Cancel Room (Permanently delete only if alone and unstarted) */}
+                {user?.id === activeDuel.player1_id && !activeDuel.player2_id && !matchStarted && (
+                  <button
+                    type="button"
+                    onClick={() => handleLeaveRoom(true)}
+                    className="px-3 py-2 rounded-xl bg-slate-800 text-slate-400 hover:text-red-400 border border-white/10 hover:border-red-500/30 text-xs font-semibold transition-all flex items-center gap-1.5"
+                    title="إلغاء وحذف الغرفة نهائياً"
+                  >
+                    <XCircle className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">إلغاء الغرفة</span>
+                  </button>
+                )}
+
+                {/* Leave Room (exit view, keeping room active) */}
                 <button
-                  onClick={handleLeaveRoom}
+                  type="button"
+                  onClick={() => handleLeaveRoom(false)}
                   className="px-3.5 py-2 rounded-xl bg-red-500/10 text-red-300 border border-red-500/30 hover:bg-red-500/20 text-xs font-semibold transition-all flex items-center gap-1.5"
                 >
                   <LogOut className="w-3.5 h-3.5" />
@@ -1206,19 +1304,25 @@ export default function DuelsPage({ user, onRequireLogin, onRequireVerification 
                   </div>
 
                   {/* Room Code Centered Under VS */}
-                  <div className="room-stage-code-box">
-                    <span className="text-[11px] text-slate-400 font-mono">كود الغرفة:</span>
-                    <div className="room-stage-code-row">
-                      <span className="room-stage-code-value">
-                        {activeDuel.room_code}
-                      </span>
-                      <button
-                        onClick={handleCopyRoomCode}
-                        className="room-stage-copy-btn"
-                      >
-                        {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                        <span>{copiedCode ? 'تم نسخ الكود!' : 'نسخ كود الغرفة'}</span>
-                      </button>
+                  <div className="room-stage-code-box space-y-2">
+                    <div>
+                      <span className="text-[11px] text-slate-400 font-mono">كود الغرفة:</span>
+                      <div className="room-stage-code-row">
+                        <span className="room-stage-code-value">
+                          {activeDuel.room_code}
+                        </span>
+                        <CopyButton text={activeDuel.room_code} label="نسخ كود الغرفة" />
+                      </div>
+                    </div>
+
+                    {/* Spectator Link */}
+                    <div className="flex items-center justify-center gap-1.5 pt-1 text-[11px] text-slate-400">
+                      <Eye className="w-3.5 h-3.5 text-cyan-400" />
+                      <span>رابط المشاهدة:</span>
+                      <CopyButton 
+                        text={`${window.location.origin}/app/duels?spectate=${activeDuel.room_code}`} 
+                        label="نسخ رابط المشاهدة" 
+                      />
                     </div>
                   </div>
                 </div>
@@ -1251,6 +1355,81 @@ export default function DuelsPage({ user, onRequireLogin, onRequireVerification 
               </div>
             </div>
 
+            {/* TOP HERO PROBLEM DISPLAY: Instantly visible when match starts */}
+            {matchStarted && (
+              <div className="room-stage-card border-cyan-400/40 bg-gradient-to-r from-cyan-950/30 via-slate-900/80 to-blue-950/30 shadow-[0_0_25px_rgba(6,182,212,0.15)] space-y-3">
+                <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
+                  <div className="flex items-center gap-2">
+                    <Swords className="w-5 h-5 text-cyan-400 animate-pulse" />
+                    <span className="font-extrabold text-sm sm:text-base text-white">
+                      مسائل المبارزة الحالية ({activeDuel.problems?.length || 1} مسألة مفتوحة للحل الآن!)
+                    </span>
+                  </div>
+                  <button
+                    onClick={handleCheckSubmissions}
+                    className="glow-btn glow-btn--sm"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>فحص فوري للحلول</span>
+                  </button>
+                </div>
+
+                <div className={`grid gap-3 ${activeDuel.problems?.length > 1 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'}`}>
+                  {activeDuel.problems?.map((p, idx) => {
+                    const isSolvedByP1 = solvedProblemIds.p1.includes(p.name);
+                    const isSolvedByP2 = solvedProblemIds.p2.includes(p.name);
+                    return (
+                      <div
+                        key={idx}
+                        className={`p-4 rounded-2xl border transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${
+                          isSolvedByP1 || isSolvedByP2 ? 'border-emerald-500/50 bg-emerald-950/20' : 'bg-[#060a14] border-cyan-400/30 hover:border-cyan-400'
+                        }`}
+                      >
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="px-2.5 py-1 rounded-lg bg-cyan-500/15 text-cyan-300 font-mono font-black text-xs border border-cyan-400/30">
+                              {p.contestId}{p.index}
+                            </span>
+                            <span className="font-extrabold text-sm text-white">{p.name}</span>
+                            <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-mono text-xs font-bold">
+                              Rating: {p.rating || 1200}
+                            </span>
+                            {isSolvedByP1 && (
+                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-400/30">
+                                حلها P1 ✅
+                              </span>
+                            )}
+                            {isSolvedByP2 && (
+                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-red-500/20 text-red-300 border border-red-400/30">
+                                حلها P2 ✅
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap gap-1.5 mt-2">
+                            {p.tags?.map((t, tidx) => (
+                              <span key={tidx} className="text-[11px] text-slate-400 font-mono bg-white/5 px-2 py-0.5 rounded">
+                                #{t}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+
+                        <a
+                          href={p.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="w-full sm:w-auto px-5 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-extrabold text-xs flex items-center justify-center gap-2 shrink-0 transition-all shadow-[0_0_20px_rgba(6,182,212,0.35)]"
+                        >
+                          <span>حل المسألة على Codeforces</span>
+                          <ExternalLink className="w-4 h-4" />
+                        </a>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Standalone Ready Button Card */}
             {!matchStarted && (
               <div className="room-stage-card room-stage-ready-wrap">
@@ -1273,6 +1452,20 @@ export default function DuelsPage({ user, onRequireLogin, onRequireVerification 
                 </p>
               </div>
             )}
+
+            {/* Live Audio / Video / ScreenShare Stream (LiveKit Cloud) */}
+            <div className="mt-3">
+              <DuelMediaRoom
+                matchId={activeDuel.id}
+                user={user}
+                opponent={
+                  user?.id === activeDuel.player1_id
+                    ? (activeDuel.player2_id ? { id: activeDuel.player2_id, username: activeDuel.player2_name, display_name: activeDuel.p2_display } : null)
+                    : { id: activeDuel.player1_id, username: activeDuel.player1_name, display_name: activeDuel.p1_display }
+                }
+                matchStarted={matchStarted}
+              />
+            </div>
 
           </div>
 

@@ -15,15 +15,116 @@ const FINISHED_RESULTS = ['win_p1', 'win_p2', 'draw', 'forfeit_p1', 'forfeit_p2'
 
 class DashboardController {
   /**
+   * Public Guest Dashboard Payload
+   */
+  async getGuestDashboard(res) {
+    try {
+      const [
+        [tournamentRows],
+        [top5Rows],
+        [badgeCountRows]
+      ] = await Promise.all([
+        pool.query(
+          `SELECT t.id, t.name, t.slug, t.status, t.start_time, t.field_size,
+                  (SELECT COUNT(*) FROM tournament_participants tp WHERE tp.tournament_id = t.id) AS participant_count
+           FROM tournaments t
+           WHERE t.status IN ('in_progress', 'registration_open')
+           ORDER BY FIELD(t.status, 'in_progress', 'registration_open'), t.start_time ASC, t.id DESC
+           LIMIT 1`
+        ),
+        pool.query(
+          `SELECT id, display_name, username, duel_rating, level, avatar_url
+           FROM users
+           WHERE status = 'active'
+           ORDER BY duel_rating DESC, xp DESC, id ASC
+           LIMIT 5`
+        ),
+        pool.query(
+          `SELECT COUNT(*) AS total_badges FROM badges`
+        )
+      ]);
+
+      const top5 = top5Rows.map((u, idx) => ({
+        rank: idx + 1,
+        id: u.id,
+        display_name: u.display_name || u.username,
+        username: u.username,
+        duel_rating: Number(u.duel_rating) || 1200,
+        level: Number(u.level) || 1,
+        avatar_url: u.avatar_url || null,
+        isMe: false
+      }));
+
+      const tournament = tournamentRows.length > 0
+        ? {
+            id: tournamentRows[0].id,
+            name: tournamentRows[0].name,
+            slug: tournamentRows[0].slug,
+            status: tournamentRows[0].status,
+            start_time: tournamentRows[0].start_time,
+            field_size: Number(tournamentRows[0].field_size) || 8,
+            participant_count: Number(tournamentRows[0].participant_count) || 0,
+            myStatus: null
+          }
+        : null;
+
+      const totalBadges = Number(badgeCountRows?.[0]?.total_badges) || 0;
+
+      return res.json({
+        isGuest: true,
+        player: null,
+        activeDuel: null,
+        liveTournamentMatch: null,
+        stats: {
+          totalDuels: 0,
+          wins: 0,
+          losses: 0,
+          draws: 0,
+          winRate: 0,
+          bestWinStreak: 0,
+          currentWinStreak: 0,
+          fastestSolveSeconds: null,
+          globalRank: '-'
+        },
+        eloHistory: [],
+        recentDuels: [],
+        topicStats: [],
+        difficultyStats: [
+          { bucket: '800-1200', played: 0, won: 0 },
+          { bucket: '1200-1600', played: 0, won: 0 },
+          { bucket: '1600-2000', played: 0, won: 0 },
+          { bucket: '2000+', played: 0, won: 0 }
+        ],
+        quests: [],
+        tournament,
+        leaderboard: {
+          top5,
+          myRankRow: null
+        },
+        badges: {
+          recent: [],
+          earnedBadges: 0,
+          totalBadges
+        }
+      });
+    } catch (guestErr) {
+      console.error('[Dashboard Guest Endpoint Error]', guestErr);
+      return res.status(500).json({
+        message: 'فشل تحميل بيانات لوحة الإحصائيات.',
+        error: guestErr.message
+      });
+    }
+  }
+
+  /**
    * GET /api/dashboard
-   * Authenticated endpoint returning all Home & Stats data in a single JSON payload.
-   * Uses req.user.id exclusively from the verified JWT token.
+   * Supports both authenticated users and guest visitors.
    */
   async getDashboard(req, res) {
     try {
       const userId = Number(req.user?.id);
       if (!userId || Number.isNaN(userId)) {
-        return res.status(401).json({ message: 'Unauthorized: invalid user token.' });
+        return this.getGuestDashboard(res);
       }
 
       // Run all independent queries in parallel
@@ -184,7 +285,7 @@ class DashboardController {
       ]);
 
       if (!userRows || userRows.length === 0) {
-        return res.status(404).json({ message: 'Player not found.' });
+        return this.getGuestDashboard(res);
       }
 
       const rawUser = userRows[0];
@@ -470,6 +571,7 @@ class DashboardController {
       }));
 
       return res.json({
+        isGuest: false,
         player,
         activeDuel,
         liveTournamentMatch,

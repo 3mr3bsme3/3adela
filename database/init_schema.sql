@@ -121,6 +121,8 @@ DROP TABLE IF EXISTS tournaments;
 CREATE TABLE tournaments (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     slug VARCHAR(120) NOT NULL UNIQUE,
+    invite_code VARCHAR(32) UNIQUE DEFAULT NULL,
+    spectator_code VARCHAR(32) UNIQUE DEFAULT NULL,
     name VARCHAR(150) NOT NULL,
     description TEXT,
     banner_url VARCHAR(255) DEFAULT '/tournaments/default_banner.jpg',
@@ -129,6 +131,9 @@ CREATE TABLE tournaments (
     -- Format & Configuration
     format ENUM('single_elimination', 'double_elimination', 'round_robin', 'league') NOT NULL DEFAULT 'single_elimination',
     field_size INT UNSIGNED NOT NULL DEFAULT 8, -- 8, 16, 32, 64
+    problem_count INT UNSIGNED DEFAULT 3,
+    problem_tags JSON DEFAULT NULL,
+    problems JSON DEFAULT NULL,
     visibility ENUM('public', 'invite_only', 'private') DEFAULT 'public',
     is_ranked BOOLEAN DEFAULT TRUE,
     
@@ -159,6 +164,17 @@ CREATE TABLE tournaments (
 -- -----------------------------------------------------------------------------
 -- 5. TOURNAMENT PARTICIPANTS & SEEDING
 -- -----------------------------------------------------------------------------
+DROP TABLE IF EXISTS tournament_spectators;
+CREATE TABLE tournament_spectators (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    tournament_id BIGINT UNSIGNED NOT NULL,
+    user_id BIGINT UNSIGNED NOT NULL,
+    joined_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_tourney_spec (tournament_id, user_id),
+    FOREIGN KEY (tournament_id) REFERENCES tournaments(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 DROP TABLE IF EXISTS tournament_participants;
 CREATE TABLE tournament_participants (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -205,6 +221,8 @@ CREATE TABLE tournament_matches (
     score1 INT UNSIGNED DEFAULT 0,
     score2 INT UNSIGNED DEFAULT 0,
     winner_id BIGINT UNSIGNED DEFAULT NULL,
+    duel_id BIGINT UNSIGNED DEFAULT NULL,
+    problems JSON DEFAULT NULL,
     
     -- Bracket Progression Links
     next_match_id BIGINT UNSIGNED DEFAULT NULL,
@@ -640,7 +658,90 @@ INSERT INTO matches (
     TRUE
 );
 
+-- -----------------------------------------------------------------------------
+-- 15. TEAM DUELS & MULTI-TEAM ROOMS (Team vs Team CP Battles)
+-- -----------------------------------------------------------------------------
+DROP TABLE IF EXISTS team_duel_messages;
+DROP TABLE IF EXISTS team_duel_members;
+DROP TABLE IF EXISTS team_duels;
+
+CREATE TABLE team_duels (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    room_code VARCHAR(20) NOT NULL UNIQUE,
+    title VARCHAR(150) NOT NULL DEFAULT 'مبارزة الفرق التنافسية',
+    creator_id BIGINT UNSIGNED NOT NULL,
+    team_count INT UNSIGNED NOT NULL DEFAULT 2,          -- 2, 3, or 4 teams
+    members_per_team INT UNSIGNED NOT NULL DEFAULT 2,    -- 1 to 5 players per team
+    problem_count INT UNSIGNED NOT NULL DEFAULT 3,      -- 1 to 14 problems
+    duration_seconds INT NOT NULL DEFAULT 3600,         -- up to 5 hours (18000s)
+    min_rating INT DEFAULT 1000,
+    max_rating INT DEFAULT 1600,
+    tags JSON DEFAULT NULL,
+    problems JSON DEFAULT NULL,                         -- list of fetched Codeforces problems
+    team_names JSON DEFAULT NULL,                       -- custom names chosen by team members
+    start_time TIMESTAMP NULL DEFAULT NULL,
+    end_time TIMESTAMP NULL DEFAULT NULL,
+    winner_team_idx INT DEFAULT NULL,                   -- 0, 1, 2, 3
+    result ENUM('in_progress', 'completed', 'cancelled') DEFAULT 'in_progress',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (creator_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE team_duel_members (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    team_duel_id BIGINT UNSIGNED NOT NULL,
+    team_idx INT NOT NULL DEFAULT -1,                   -- -1: Waiting Lobby, 0: Alpha, 1: Beta, 2: Gamma, 3: Delta
+    user_id BIGINT UNSIGNED NOT NULL,
+    is_ready BOOLEAN DEFAULT FALSE,
+    joined_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_duel_user (team_duel_id, user_id),
+    FOREIGN KEY (team_duel_id) REFERENCES team_duels(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE team_duel_messages (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    team_duel_id BIGINT UNSIGNED NOT NULL,
+    team_idx INT DEFAULT -1,                             -- -1 for All Chat, or 0,1,2,3 for Team Chat
+    sender_id BIGINT UNSIGNED DEFAULT NULL,
+    sender_name VARCHAR(100) NOT NULL,
+    message TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (team_duel_id) REFERENCES team_duels(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- =============================================================================
 -- End of Initialization Script
 -- =============================================================================
 
+
+
+-- =============================================================================
+-- RANKED DUEL SYSTEM (Added in v2.0)
+-- =============================================================================
+
+-- Ranked points and stats columns on users (separate from duel_rating Elo)
+-- ALTER TABLE users ADD COLUMN IF NOT EXISTS ranked_points INT DEFAULT 0;
+-- ALTER TABLE users ADD COLUMN IF NOT EXISTS ranked_wins INT DEFAULT 0;
+-- ALTER TABLE users ADD COLUMN IF NOT EXISTS ranked_losses INT DEFAULT 0;
+-- (Use migrate_ranked2.js to safely add these columns)
+
+CREATE TABLE IF NOT EXISTS ranked_duels (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    player1_id BIGINT UNSIGNED NOT NULL,
+    player2_id BIGINT UNSIGNED NOT NULL,
+    winner_id BIGINT UNSIGNED DEFAULT NULL,
+    loser_id BIGINT UNSIGNED DEFAULT NULL,
+    problem JSON NOT NULL,
+    room_code VARCHAR(32) UNIQUE NOT NULL,
+    status ENUM('in_progress','completed','cancelled') DEFAULT 'in_progress',
+    p1_rating_before INT DEFAULT 1200,
+    p2_rating_before INT DEFAULT 1200,
+    ranked_points_p1 INT DEFAULT 0,
+    ranked_points_p2 INT DEFAULT 0,
+    start_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    end_time TIMESTAMP NULL,
+    FOREIGN KEY (player1_id) REFERENCES users(id),
+    FOREIGN KEY (player2_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

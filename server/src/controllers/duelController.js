@@ -1,6 +1,7 @@
 const pool = require('../config/db');
 const codeforcesService = require('../services/codeforcesService');
 const eloService = require('../services/eloService');
+const submissionWatcher = require('../services/submissionWatcher');
 
 /**
  * Clashforces-style Duel Controller
@@ -30,10 +31,10 @@ class DuelController {
         isRanked = true
       } = req.body;
 
-      // Cancel any abandoned unstarted rooms created by this user
+      // Cancel any abandoned unstarted empty rooms created by this user
       await pool.query(
         `UPDATE matches SET result = 'cancelled' 
-         WHERE player1_id = ? AND start_time IS NULL AND result = 'in_progress'`,
+         WHERE player1_id = ? AND start_time IS NULL AND result = 'in_progress' AND player2_id IS NULL`,
         [userId]
       );
 
@@ -302,23 +303,42 @@ class DuelController {
       if (matches.length === 0) return res.status(404).json({ message: 'المبارزة غير موجودة' });
       const match = matches[0];
 
+      // If match has started, or both players are engaged in the duel, leaving is an immediate forfeit!
+      if (match.result === 'in_progress' && (match.start_time || match.player2_id)) {
+        if (match.player2_id) {
+          const outcome = await submissionWatcher.concludeByForfeit(match.id, userId);
+          return res.json({
+            message: 'انسحبت من المبارزة وتم إعلان منافسك فائزاً.',
+            forfeited: true,
+            outcome
+          });
+        }
+      }
+
       if (match.player1_id === userId && !match.start_time) {
-        await pool.query('UPDATE matches SET result = "cancelled" WHERE id = ?', [id]);
-        return res.json({ message: 'تم إلغاء الغرفة بنجاح.', cancelled: true });
+        // If Player 2 is already in the room, promote Player 2 to Host so the room stays active!
+        if (match.player2_id) {
+          await pool.query(
+            `UPDATE matches 
+             SET player1_id = player2_id, player2_id = NULL, p1_ready = p2_ready, p2_ready = FALSE 
+             WHERE id = ?`,
+            [id]
+          );
+          return res.json({ message: 'تمت المغادرة، وأصبح المنافس هو مضيف الغرفة.', transferred: true });
+        } else {
+          // If Player 1 is alone: check if explicit cancellation requested
+          const isExplicitCancel = req.query.cancel === 'true' || req.body?.cancel === true;
+          if (isExplicitCancel) {
+            await pool.query('UPDATE matches SET result = "cancelled" WHERE id = ?', [id]);
+            return res.json({ message: 'تم إلغاء الغرفة بنجاح.', cancelled: true });
+          } else {
+            // Player just stepped out/navigated; keep room alive so others or creator can enter!
+            return res.json({ message: 'تمت المغادرة مع إبقاء الغرفة مفتوحة.', left: true });
+          }
+        }
       } else if (match.player2_id === userId && !match.start_time) {
         await pool.query('UPDATE matches SET player2_id = NULL, p2_ready = FALSE WHERE id = ?', [id]);
         return res.json({ message: 'تمت مغادرة الغرفة بنجاح.', left: true });
-      } else if (match.result === 'in_progress' && match.start_time) {
-        // Forfeit if match is running
-        const isP1 = match.player1_id === userId;
-        const forfeitResult = isP1 ? 'forfeit_p1' : 'forfeit_p2';
-        const winnerId = isP1 ? match.player2_id : match.player1_id;
-        await pool.query('UPDATE matches SET result = ?, winner_id = ?, end_time = NOW() WHERE id = ?', [forfeitResult, winnerId, id]);
-        if (winnerId) {
-          await pool.query('UPDATE users SET xp = xp + 10 WHERE id = ?', [winnerId]);
-        }
-        await pool.query('UPDATE users SET xp = GREATEST(0, CAST(xp AS SIGNED) - 10) WHERE id = ?', [userId]);
-        return res.json({ message: 'انسحبت من المباراة.', forfeited: true });
       }
 
       return res.json({ message: 'تم الخروج' });
@@ -460,6 +480,64 @@ class DuelController {
     } catch (error) {
       console.error('[Get Chat Error]', error);
       return res.status(500).json({ message: 'فشل جلب رسائل الشات', error: error.message });
+    }
+  }
+
+  /**
+   * Generate LiveKit Cloud JWT Access Token for Audio/Video/ScreenShare
+   */
+  async getLivekitToken(req, res) {
+    try {
+      const { id } = req.params;
+      const user = req.user;
+      const [matches] = await pool.query('SELECT * FROM matches WHERE id = ?', [id]);
+      if (matches.length === 0) {
+        return res.status(404).json({ message: 'المبارزة غير موجودة' });
+      }
+
+      const match = matches[0];
+      const isParticipant = match.player1_id === user.id || match.player2_id === user.id;
+
+      const livekitUrl = process.env.LIVEKIT_URL;
+      const apiKey = process.env.LIVEKIT_API_KEY;
+      const apiSecret = process.env.LIVEKIT_API_SECRET;
+
+      // Check if LiveKit credentials are configured
+      if (!livekitUrl || !apiKey || !apiSecret || apiKey.includes('your_') || livekitUrl.includes('your-project')) {
+        return res.json({
+          provider: 'webrtc',
+          url: null,
+          token: null,
+          roomName: `3adela_duel_${id}`,
+          message: 'LiveKit Cloud credentials not set in .env. Falling back to native WebRTC P2P.'
+        });
+      }
+
+      const { AccessToken } = require('livekit-server-sdk');
+      const at = new AccessToken(apiKey, apiSecret, {
+        identity: String(user.id),
+        name: user.display_name || user.username || `Player_${user.id}`,
+        ttl: '2h'
+      });
+
+      at.addGrant({
+        roomJoin: true,
+        room: `3adela_duel_${id}`,
+        canPublish: isParticipant,
+        canSubscribe: true,
+        canPublishData: true
+      });
+
+      const token = await at.toJwt();
+      return res.json({
+        provider: 'livekit',
+        url: livekitUrl,
+        token,
+        roomName: `3adela_duel_${id}`
+      });
+    } catch (error) {
+      console.error('[LiveKit Token Error]', error);
+      return res.status(500).json({ message: 'فشل استخراج توكن LiveKit', error: error.message });
     }
   }
 }

@@ -322,6 +322,114 @@ class SubmissionWatcher {
       }
     }
   }
+
+  /**
+   * Conclude a duel immediately when one player leaves / forfeits
+   * The remaining player is awarded the WIN and the forfeiting player is marked as LOSER.
+   */
+  async concludeByForfeit(matchId, forfeitingUserId, customIo = null) {
+    const io = customIo || this.io;
+    try {
+      const [matches] = await pool.query(
+        `SELECT m.*, 
+                u1.cf_handle AS p1_cf, u1.display_name AS p1_display, u1.username AS p1_username, u1.duel_rating AS p1_rating,
+                u2.cf_handle AS p2_cf, u2.display_name AS p2_display, u2.username AS p2_username, u2.duel_rating AS p2_rating
+         FROM matches m
+         JOIN users u1 ON m.player1_id = u1.id
+         LEFT JOIN users u2 ON m.player2_id = u2.id
+         WHERE m.id = ?`,
+        [matchId]
+      );
+
+      if (matches.length === 0) return null;
+      const match = matches[0];
+
+      // If already finished, return existing state
+      if (match.result !== 'in_progress' && match.winner_id) {
+        return match;
+      }
+
+      // If there's no opponent, it's not a concluded match against someone
+      if (!match.player2_id) {
+        return null;
+      }
+
+      const isP1Forfeiting = match.player1_id === forfeitingUserId;
+      const winnerId = isP1Forfeiting ? match.player2_id : match.player1_id;
+      const loserId = forfeitingUserId;
+      const isP1Winner = winnerId === match.player1_id;
+
+      const winnerName = isP1Winner ? (match.p1_display || match.p1_username) : (match.p2_display || match.p2_username);
+      const loserName = isP1Winner ? (match.p2_display || match.p2_username) : (match.p1_display || match.p1_username);
+      const resultType = isP1Winner ? 'win_p1' : 'win_p2';
+
+      let delta1 = 0;
+      let delta2 = 0;
+
+      if (match.is_ranked) {
+        const elo = eloService.calculateEloChange(match.p1_rating, match.p2_rating, isP1Winner ? 1 : 0);
+        delta1 = elo.deltaA;
+        delta2 = elo.deltaB;
+
+        await pool.query(
+          'UPDATE users SET duel_rating = ?, peak_duel_rating = GREATEST(COALESCE(peak_duel_rating, 1200), ?) WHERE id = ?',
+          [elo.newRatingA, elo.newRatingA, match.player1_id]
+        );
+        await pool.query(
+          'UPDATE users SET duel_rating = ?, peak_duel_rating = GREATEST(COALESCE(peak_duel_rating, 1200), ?) WHERE id = ?',
+          [elo.newRatingB, elo.newRatingB, match.player2_id]
+        );
+
+        await pool.query('INSERT INTO rating_history (user_id, match_id, old_rating, new_rating) VALUES (?, ?, ?, ?)', [match.player1_id, match.id, match.p1_rating, elo.newRatingA]);
+        await pool.query('INSERT INTO rating_history (user_id, match_id, old_rating, new_rating) VALUES (?, ?, ?, ?)', [match.player2_id, match.id, match.p2_rating, elo.newRatingB]);
+      }
+
+      // Award +10 XP to winner and -10 XP to loser
+      if (winnerId) {
+        await pool.query('UPDATE users SET xp = xp + 10 WHERE id = ?', [winnerId]);
+      }
+      if (loserId) {
+        await pool.query('UPDATE users SET xp = GREATEST(0, CAST(xp AS SIGNED) - 10) WHERE id = ?', [loserId]);
+      }
+
+      await pool.query(
+        `UPDATE matches SET winner_id = ?, result = ?, end_time = NOW(), player1_rating_delta = ?, player2_rating_delta = ? WHERE id = ?`,
+        [winnerId, resultType, delta1, delta2, match.id]
+      );
+
+      const outcome = {
+        matchId: match.id,
+        winnerId,
+        winnerName,
+        loserId,
+        loserName,
+        isP1Winner,
+        isForfeit: true,
+        delta1,
+        delta2,
+        winnerRatingDelta: isP1Winner ? delta1 : delta2,
+        loserRatingDelta: isP1Winner ? delta2 : delta1,
+        winnerXpDelta: 10,
+        loserXpDelta: -10,
+        message: `🏆 فوز بالانسحاب! غادر ${loserName} الغرفة وأصبح ${winnerName} هو الفائز بالمبارزة!`
+      };
+
+      if (io) {
+        io.to(`room_${match.id}`).emit('duel_concluded', outcome);
+        io.to(`room_${match.id}`).emit('new_chat_message', {
+          sender: 'System',
+          text: `🏆 انتهت المبارزة بالانسحاب: فاز ${winnerName} بعد مغادرة ${loserName} للغرفة.`,
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        });
+      }
+
+      console.log(`[SubmissionWatcher] Match #${match.id} concluded by forfeit: Winner ${winnerName}, Loser ${loserName}`);
+      return outcome;
+    } catch (err) {
+      console.error('[concludeByForfeit Error]', err);
+      return null;
+    }
+  }
 }
 
 module.exports = new SubmissionWatcher();

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Swords,
   LogIn,
@@ -98,7 +99,8 @@ function formatSeconds(secs) {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-export default function HomeStatsPage({ onGoToDuels, onGoToTournaments }) {
+export default function HomeStatsPage({ user, onOpenAuth, onGoToDuels, onGoToTournaments }) {
+  const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -113,10 +115,13 @@ export default function HomeStatsPage({ onGoToDuels, onGoToTournaments }) {
       const res = await api.get('/dashboard');
       setData(res.data);
     } catch (err) {
-      setError(
+      console.error('[Dashboard fetch error]', err);
+      const errMsg =
         err.response?.data?.message ||
-          'تعذر تحميل بيانات لوحة الإحصائيات. تأكد من اتصالك بالخادم ثم أعد المحاولة.'
-      );
+        (err.message === 'Network Error'
+          ? 'تعذر الاتصال بالخادم. يرجى التأكد من تشغيل السيرفر والمحاولة مجدداً.'
+          : 'تعذر تحميل بيانات لوحة الإحصائيات. تأكد من اتصالك بالخادم ثم أعد المحاولة.');
+      setError(errMsg);
     } finally {
       setLoading(false);
     }
@@ -124,7 +129,7 @@ export default function HomeStatsPage({ onGoToDuels, onGoToTournaments }) {
 
   useEffect(() => {
     fetchDashboard();
-  }, []);
+  }, [user?.id]);
 
   // Live countdown timer when the user has an active duel
   useEffect(() => {
@@ -281,89 +286,129 @@ export default function HomeStatsPage({ onGoToDuels, onGoToTournaments }) {
           ROW 1: PLAYER BAR (Full Width)
          ===================================================================== */}
       <div className="dash-card home-col-12 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
-        {/* Right: Avatar + Display Name + Level Badge */}
-        <div className="flex items-center gap-4">
-          <div className="relative w-14 h-14 rounded-full border-2 border-cyan-400 p-0.5 bg-slate-900 shadow-[0_0_20px_rgba(34,211,238,0.28)] flex items-center justify-center shrink-0 overflow-hidden">
-            {player.avatar_url &&
-            !avatarError &&
-            !player.avatar_url.includes('default_warrior.png') ? (
-              <img
-                src={player.avatar_url}
-                alt={player.display_name}
-                onError={() => setAvatarError(true)}
-                className="w-full h-full rounded-full object-cover"
-              />
-            ) : (
-              <span className="font-mono font-extrabold text-base text-cyan-300">
-                {initials}
-              </span>
-            )}
-          </div>
-
-          <div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
-                {player.display_name}
-              </h1>
-              <span
-                dir="ltr"
-                className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-400/35 shadow-[0_0_12px_rgba(34,211,238,0.2)]"
-              >
-                LVL {player.level || 1}
-              </span>
-            </div>
-            <div className="text-xs text-slate-400 font-mono mt-0.5 flex items-center gap-2">
-              <span dir="ltr">@{player.username}</span>
-              {player.cf_handle && (
-                <>
-                  <span>•</span>
-                  <span dir="ltr" className="text-cyan-400">
-                    CF: {player.cf_handle}
+        {data?.isGuest || !player.username ? (
+          <div className="flex flex-col md:flex-row items-center justify-between gap-4 w-full">
+            <div className="flex items-center gap-4">
+              <div className="relative w-14 h-14 rounded-full border-2 border-cyan-400/50 p-0.5 bg-slate-900 shadow-[0_0_20px_rgba(34,211,238,0.2)] flex items-center justify-center shrink-0">
+                <Shield className="w-7 h-7 text-cyan-400" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2.5">
+                  <h1 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
+                    مرحباً بك في ساحة عديلة
+                  </h1>
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-slate-800 text-cyan-300 border border-cyan-500/30">
+                    وضع الزائر (GUEST)
                   </span>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Center: XP Progress Bar */}
-        <div className="w-full lg:max-w-md space-y-1.5">
-          <div className="flex items-center justify-between text-[11px] font-mono">
-            <span className="text-slate-400 uppercase tracking-wider">XP PROGRESS</span>
-            <span dir="ltr" className="text-cyan-300 font-bold">
-              {xpCurrent.toLocaleString()} / {xpTarget.toLocaleString()} XP
-            </span>
-          </div>
-          <div className="w-full h-2.5 rounded-full bg-[#06080d]/90 border border-white/10 overflow-hidden p-0.5">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-sky-400 to-blue-500 transition-all duration-500"
-              style={{ width: `${xpPct}%` }}
-            />
-          </div>
-        </div>
-
-        {/* Left: Coins & Streak Pills */}
-        <div className="flex items-center gap-3 self-end lg:self-center">
-          <div className="px-3.5 py-2 rounded-xl bg-[#06080d]/80 border border-amber-400/25 flex items-center gap-2">
-            <Coins className="w-4 h-4 text-amber-400 shrink-0" />
-            <div className="text-right">
-              <div className="text-[9px] text-slate-400 font-mono uppercase">COINS</div>
-              <div dir="ltr" className="text-xs font-mono font-extrabold text-amber-300">
-                {(player.coins || 0).toLocaleString()}
+                </div>
+                <p className="text-xs text-slate-400 mt-1">
+                  سجّل دخولك أو أنشئ حساباً لبدء مبارزات البرمجة التنافسية وتتبع نقاط الـ Elo وإنجازاتك.
+                </p>
               </div>
             </div>
-          </div>
-
-          <div className="px-3.5 py-2 rounded-xl bg-[#06080d]/80 border border-orange-500/25 flex items-center gap-2">
-            <Flame className="w-4 h-4 text-orange-400 shrink-0" />
-            <div className="text-right">
-              <div className="text-[9px] text-slate-400 font-mono uppercase">STREAK</div>
-              <div className="text-xs font-mono font-extrabold text-orange-300">
-                {player.streak_days || 0} يوم
-              </div>
+            <div className="flex items-center gap-3 shrink-0">
+              <button
+                onClick={() => (onOpenAuth ? onOpenAuth() : navigate('/login'))}
+                className="glow-btn glow-btn--sm"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>تسجيل الدخول</span>
+              </button>
+              <button
+                onClick={() => navigate('/signup')}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold border border-white/10 transition-all shadow-sm"
+              >
+                إنشاء حساب جديد
+              </button>
             </div>
           </div>
-        </div>
+        ) : (
+          <>
+            {/* Right: Avatar + Display Name + Level Badge */}
+            <div className="flex items-center gap-4">
+              <div className="relative w-14 h-14 rounded-full border-2 border-cyan-400 p-0.5 bg-slate-900 shadow-[0_0_20px_rgba(34,211,238,0.28)] flex items-center justify-center shrink-0 overflow-hidden">
+                {player.avatar_url &&
+                !avatarError &&
+                !player.avatar_url.includes('default_warrior.png') ? (
+                  <img
+                    src={player.avatar_url}
+                    alt={player.display_name}
+                    onError={() => setAvatarError(true)}
+                    className="w-full h-full rounded-full object-cover"
+                  />
+                ) : (
+                  <span className="font-mono font-extrabold text-base text-cyan-300">
+                    {initials}
+                  </span>
+                )}
+              </div>
+
+              <div>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h1 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
+                    {player.display_name}
+                  </h1>
+                  <span
+                    dir="ltr"
+                    className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-400/35 shadow-[0_0_12px_rgba(34,211,238,0.2)]"
+                  >
+                    LVL {player.level || 1}
+                  </span>
+                </div>
+                <div className="text-xs text-slate-400 font-mono mt-0.5 flex items-center gap-2">
+                  <span dir="ltr">@{player.username}</span>
+                  {player.cf_handle && (
+                    <>
+                      <span>•</span>
+                      <span dir="ltr" className="text-cyan-400">
+                        CF: {player.cf_handle}
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Center: XP Progress Bar */}
+            <div className="w-full lg:max-w-md space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] font-mono">
+                <span className="text-slate-400 uppercase tracking-wider">XP PROGRESS</span>
+                <span dir="ltr" className="text-cyan-300 font-bold">
+                  {xpCurrent.toLocaleString()} / {xpTarget.toLocaleString()} XP
+                </span>
+              </div>
+              <div className="w-full h-2.5 rounded-full bg-[#06080d]/90 border border-white/10 overflow-hidden p-0.5">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-sky-400 to-blue-500 transition-all duration-500"
+                  style={{ width: `${xpPct}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Left: Coins & Streak Pills */}
+            <div className="flex items-center gap-3 self-end lg:self-center">
+              <div className="px-3.5 py-2 rounded-xl bg-[#06080d]/80 border border-amber-400/25 flex items-center gap-2">
+                <Coins className="w-4 h-4 text-amber-400 shrink-0" />
+                <div className="text-right">
+                  <div className="text-[9px] text-slate-400 font-mono uppercase">COINS</div>
+                  <div dir="ltr" className="text-xs font-mono font-extrabold text-amber-300">
+                    {(player.coins || 0).toLocaleString()}
+                  </div>
+                </div>
+              </div>
+
+              <div className="px-3.5 py-2 rounded-xl bg-[#06080d]/80 border border-orange-500/25 flex items-center gap-2">
+                <Flame className="w-4 h-4 text-orange-400 shrink-0" />
+                <div className="text-right">
+                  <div className="text-[9px] text-slate-400 font-mono uppercase">STREAK</div>
+                  <div className="text-xs font-mono font-extrabold text-orange-300">
+                    {player.streak_days || 0} يوم
+                  </div>
+                </div>
+              </div>
+            </div>
+          </>
+        )}
       </div>
 
       {/* =====================================================================
@@ -426,7 +471,7 @@ export default function HomeStatsPage({ onGoToDuels, onGoToTournaments }) {
             <span>GLOBAL RANK</span>
           </div>
           <div dir="ltr" className="text-3xl font-mono font-extrabold text-amber-300 tracking-tight text-right">
-            #{animGlobalRank}
+            {stats.globalRank === '-' || data?.isGuest ? '-' : `#${animGlobalRank}`}
           </div>
           <div className="text-[11px] font-mono text-slate-400 mt-1">
             ترتيبك العام في المنصة

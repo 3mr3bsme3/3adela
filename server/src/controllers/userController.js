@@ -66,6 +66,67 @@ class UserController {
   }
 
   /**
+   * Update user profile details
+   */
+  async updateProfile(req, res) {
+    try {
+      const userId = req.user?.id;
+      if (!userId) {
+        return res.status(401).json({ message: 'Authentication required.' });
+      }
+
+      const { display_name, bio, country, avatar_url } = req.body;
+
+      const updates = [];
+      const values = [];
+
+      if (display_name !== undefined) {
+        updates.push('display_name = ?');
+        values.push(display_name ? display_name.trim() : null);
+      }
+      if (bio !== undefined) {
+        updates.push('bio = ?');
+        values.push(bio ? bio.trim() : null);
+      }
+      if (country !== undefined) {
+        updates.push('country = ?');
+        values.push(country ? country.trim() : null);
+      }
+      if (avatar_url !== undefined) {
+        updates.push('avatar_url = ?');
+        values.push(avatar_url ? avatar_url.trim() : null);
+      }
+
+      if (updates.length === 0) {
+        return res.status(400).json({ message: 'No fields provided to update.' });
+      }
+
+      values.push(userId);
+      await pool.query(
+        `UPDATE users SET ${updates.join(', ')} WHERE id = ?`,
+        values
+      );
+
+      // Return refreshed user
+      const [users] = await pool.query(
+        `SELECT id, username, email, display_name, cf_handle, cf_verified, cf_rating, cf_max_rating,
+                cf_rank_title, duel_rating, peak_duel_rating, ranked_points, ranked_wins, ranked_losses,
+                xp, level, coins, streak_days, avatar_url, frame_url, country, bio, role, created_at
+         FROM users WHERE id = ?`,
+        [userId]
+      );
+
+      return res.json({
+        message: 'Profile updated successfully.',
+        user: users[0]
+      });
+    } catch (error) {
+      console.error('[Update Profile Error]', error);
+      return res.status(500).json({ message: 'Error updating profile', error: error.message });
+    }
+  }
+
+  /**
    * Global Duel Leaderboard
    */
   async getLeaderboard(req, res) {

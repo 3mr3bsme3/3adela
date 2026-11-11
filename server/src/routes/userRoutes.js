@@ -7,6 +7,7 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 *
 const router = express.Router();
 
 router.get('/profile', authMiddleware, userController.getProfile);
+router.put('/profile', authMiddleware, userController.updateProfile);
 router.get('/profile/:id', userController.getProfile);
 router.get('/leaderboard', userController.getLeaderboard);
 router.get('/quests', authMiddleware, userController.getDailyQuests);
