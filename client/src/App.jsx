@@ -1,17 +1,41 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import Sidebar from './components/Sidebar';
 import Header from './components/Header';
 import AuthModal from './components/AuthModal';
-import Dashboard from './pages/Dashboard';
+import HomeStatsPage from './pages/HomeStatsPage';
 import TournamentsPage from './pages/TournamentsPage';
 import DuelsPage from './pages/DuelsPage';
 import SettingsPage from './pages/SettingsPage';
 import api from './services/api';
 
+function resolveTabFromPath(pathname) {
+  if (pathname.startsWith('/home') || pathname === '/app/home') return 'dashboard';
+  if (pathname.includes('/tournaments')) return 'tournaments';
+  if (pathname.includes('/settings')) return 'settings';
+  if (pathname.includes('/duels')) return 'duels';
+  return 'dashboard';
+}
+
 export default function App() {
-  const [activeTab, setActiveTab] = useState('duels'); // Default to Clashforces Duels
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [activeTab, setActiveTab] = useState(() => resolveTabFromPath(location.pathname));
   const [user, setUser] = useState(null);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
+
+  // Sync activeTab whenever URL pathname changes
+  useEffect(() => {
+    setActiveTab(resolveTabFromPath(location.pathname));
+  }, [location.pathname]);
+
+  const switchTab = (tabId) => {
+    setActiveTab(tabId);
+    if (tabId === 'dashboard') navigate('/home');
+    else if (tabId === 'duels') navigate('/app/duels');
+    else if (tabId === 'tournaments') navigate('/app/tournaments');
+    else if (tabId === 'settings') navigate('/app/settings');
+  };
 
   // Restore authenticated session from localStorage only — never fall back to DB user
   useEffect(() => {
@@ -44,7 +68,7 @@ export default function App() {
     // No token → user stays null (guest state, no DB fallback)
 
     // Listen for global 401 logout events fired by api.js interceptor
-    const onAuthLogout = () => setUser(null);
+    const onAuthLogout = () => { setUser(null); navigate('/'); };
     window.addEventListener('auth:logout', onAuthLogout);
     return () => window.removeEventListener('auth:logout', onAuthLogout);
   }, []);
@@ -53,6 +77,7 @@ export default function App() {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     setUser(null);
+    navigate('/');
   };
 
   const refreshUserData = () => {
@@ -75,7 +100,7 @@ export default function App() {
   };
 
   return (
-    <div className="flex min-h-screen bg-[#080811] text-slate-100 font-sans">
+    <div className="app-shell flex h-screen overflow-hidden text-slate-100 font-sans">
       {/* Auth Modal */}
       <AuthModal
         isOpen={isAuthOpen}
@@ -86,14 +111,14 @@ export default function App() {
       {/* Clean Cyber Sidebar */}
       <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} user={user} />
 
-      {/* Main Screen Content */}
-      <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
+      {/* Main Column */}
+      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
         
-        {/* Top Header */}
-        <div className="flex items-center justify-between gap-4 mb-6">
+        {/* Top Header Pinned to Top */}
+        <header className="w-full shrink-0 border-b border-white/10 bg-[#080b12]/90 backdrop-blur-xl px-4 md:px-8 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-4 z-30">
           <Header
             user={user}
-            onQuickDuel={() => setActiveTab('duels')}
+            onQuickDuel={() => switchTab('duels')}
           />
           <div className="flex items-center gap-2 shrink-0">
             {user ? (
@@ -106,29 +131,32 @@ export default function App() {
             ) : (
               <button
                 onClick={() => setIsAuthOpen(true)}
-                className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-lg shadow-purple-600/30 transition-all"
+                className="glow-btn glow-btn--sm"
               >
                 تسجيل الدخول / حساب جديد
               </button>
             )}
           </div>
-        </div>
+        </header>
+
+        {/* Scrollable Main Screen Content */}
+        <main className="flex-1 overflow-y-auto p-6">
+          <div className="max-w-[1400px] mx-auto space-y-6">
 
         {/* Tab 1: Duels (Clashforces Flow) */}
         {activeTab === 'duels' && (
           <DuelsPage
             user={user}
             onRequireLogin={() => setIsAuthOpen(true)}
-            onRequireVerification={() => setActiveTab('settings')}
+            onRequireVerification={() => switchTab('settings')}
           />
         )}
 
-        {/* Tab 2: Dashboard */}
+        {/* Tab 2: Home & Stats (/home) */}
         {activeTab === 'dashboard' && (
-          <Dashboard
-            user={user}
-            onStartDuel={() => setActiveTab('duels')}
-            onViewTournament={() => setActiveTab('tournaments')}
+          <HomeStatsPage
+            onGoToDuels={() => switchTab('duels')}
+            onGoToTournaments={() => switchTab('tournaments')}
           />
         )}
 
@@ -142,7 +170,9 @@ export default function App() {
             onUserUpdated={refreshUserData}
           />
         )}
-      </main>
+          </div>
+        </main>
+      </div>
     </div>
   );
 }

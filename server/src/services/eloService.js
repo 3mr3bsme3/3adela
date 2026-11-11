@@ -41,22 +41,17 @@ class EloService {
 
   /**
    * Calculate XP and Coins earned after a duel
+   * Win = +10 XP, Loss = -10 XP
    */
   calculateRewards(won, isRanked, problemRating) {
-    let xp = 30; // participation
-    let coins = 10;
+    const xp = won ? 10 : -10;
+    let coins = won ? 25 : 0;
 
-    if (won) {
-      xp += 70;
-      coins += 25;
-      if (problemRating >= 1600) {
-        xp += Math.round((problemRating - 1600) / 10);
-        coins += 15;
-      }
+    if (won && problemRating >= 1600) {
+      coins += 15;
     }
 
     if (!isRanked) {
-      xp = Math.round(xp * 0.5);
       coins = Math.round(coins * 0.5);
     }
 

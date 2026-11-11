@@ -314,6 +314,10 @@ class DuelController {
         const forfeitResult = isP1 ? 'forfeit_p1' : 'forfeit_p2';
         const winnerId = isP1 ? match.player2_id : match.player1_id;
         await pool.query('UPDATE matches SET result = ?, winner_id = ?, end_time = NOW() WHERE id = ?', [forfeitResult, winnerId, id]);
+        if (winnerId) {
+          await pool.query('UPDATE users SET xp = xp + 10 WHERE id = ?', [winnerId]);
+        }
+        await pool.query('UPDATE users SET xp = GREATEST(0, CAST(xp AS SIGNED) - 10) WHERE id = ?', [userId]);
         return res.json({ message: 'انسحبت من المباراة.', forfeited: true });
       }
 
@@ -321,6 +325,99 @@ class DuelController {
     } catch (error) {
       console.error('[Leave Duel Error]', error);
       return res.status(500).json({ message: 'حدث خطأ أثناء المغادرة', error: error.message });
+    }
+  }
+
+  /**
+   * Update Duel Room Settings before the match starts (duration, problem count, rating range, tags)
+   */
+  async updateDuelSettings(req, res) {
+    try {
+      const userId = req.user.id;
+      const { id } = req.params;
+
+      const [matches] = await pool.query('SELECT * FROM matches WHERE id = ?', [id]);
+      if (matches.length === 0) {
+        return res.status(404).json({ message: 'المبارزة غير موجودة.' });
+      }
+
+      const match = matches[0];
+      if (match.result !== 'in_progress' || match.start_time) {
+        return res.status(400).json({ message: 'لا يمكن تعديل إعدادات الغرفة بعد بدء المبارزة.' });
+      }
+
+      if (match.player1_id !== userId && match.player2_id !== userId) {
+        return res.status(403).json({ message: 'غير مصرح لك بتعديل إعدادات هذه الغرفة.' });
+      }
+
+      const {
+        problemCount = 1,
+        minRating = 1000,
+        maxRating = 1400,
+        tags = [],
+        durationMinutes = 15
+      } = req.body;
+
+      const pCount = Math.max(1, parseInt(problemCount, 10) || 1);
+      const finalDurationMinutes = Math.max(5, parseInt(durationMinutes, 10) || (pCount * 15));
+      const durationSeconds = finalDurationMinutes * 60;
+
+      const fetchedProblems = await codeforcesService.getRandomProblems(
+        pCount,
+        parseInt(minRating, 10) || 800,
+        parseInt(maxRating, 10) || 3500,
+        Array.isArray(tags) ? tags : []
+      );
+      const problems = fetchedProblems.slice(0, pCount);
+      const mainProblem = problems[0] || {};
+
+      await pool.query(
+        `UPDATE matches
+         SET cf_contest_id = ?,
+             cf_index = ?,
+             problem_name = ?,
+             problem_rating = ?,
+             problem_tags = ?,
+             problem_url = ?,
+             duration_seconds = ?,
+             p1_ready = FALSE,
+             p2_ready = FALSE
+         WHERE id = ?`,
+        [
+          mainProblem.contestId || 1899,
+          mainProblem.index || 'A',
+          mainProblem.name || 'Competitive Duel',
+          mainProblem.rating || 1200,
+          JSON.stringify(problems),
+          mainProblem.url || '',
+          durationSeconds,
+          id
+        ]
+      );
+
+      const [updatedRows] = await pool.query(
+        `SELECT m.*, 
+                u1.username AS player1_name, u1.display_name AS p1_display, u1.cf_handle AS p1_cf, u1.duel_rating AS p1_rating, u1.avatar_url AS p1_avatar,
+                u2.username AS player2_name, u2.display_name AS p2_display, u2.cf_handle AS p2_cf, u2.duel_rating AS p2_rating, u2.avatar_url AS p2_avatar
+         FROM matches m
+         LEFT JOIN users u1 ON m.player1_id = u1.id
+         LEFT JOIN users u2 ON m.player2_id = u2.id
+         WHERE m.id = ?`,
+        [id]
+      );
+
+      const updatedMatch = {
+        ...updatedRows[0],
+        problems
+      };
+
+      return res.json({
+        message: 'تم تحديث إعدادات الغرفة والمسائل بنجاح.',
+        match: updatedMatch
+      });
+    } catch (error) {
+      console.error('[Update Duel Settings Error]', error);
+      return res.status(500).json({ message: 'فشل تحديث إعدادات الغرفة.', error: error.message });
     }
   }
 

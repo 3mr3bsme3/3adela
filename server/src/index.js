@@ -30,11 +30,13 @@ const authRoutes = require('./routes/authRoutes');
 const duelRoutes = require('./routes/duelRoutes');
 const tournamentRoutes = require('./routes/tournamentRoutes');
 const userRoutes = require('./routes/userRoutes');
+const dashboardRoutes = require('./routes/dashboardRoutes');
 
 app.use('/api/auth', authRoutes);
 app.use('/api/duels', duelRoutes);
 app.use('/api/tournaments', tournamentRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/dashboard', dashboardRoutes);
 
 // Health Check Endpoint (Essential for AWS EC2 Target Group / Elastic Load Balancer)
 app.get('/api/health', (req, res) => {

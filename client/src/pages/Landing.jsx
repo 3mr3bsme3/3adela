@@ -1,0 +1,228 @@
+import React, { useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { useGSAP } from '@gsap/react';
+import {
+  Swords, ChevronRight, LogIn, UserPlus, ChevronsDown,
+  Users, Flame, Trophy, TrendingUp, Cpu, BarChart3, Crown
+} from 'lucide-react';
+import initHeroEffects from '../landing/useHeroEffects';
+import '../landing/landing.css';
+
+gsap.registerPlugin(ScrollTrigger, useGSAP);
+
+/*
+  Landing page — markup & classes are taken literally from isnpiration/v3.html.
+  The only functional additions: Log in / Sign up navigate to /login and /signup,
+  and subtle GSAP reveal animations.
+*/
+export default function Landing() {
+  const root = useRef(null);
+
+  useEffect(() => {
+    document.documentElement.classList.add('landing-active');
+    return () => document.documentElement.classList.remove('landing-active');
+  }, []);
+
+  useGSAP(() => {
+    const cleanupFx = initHeroEffects();
+
+    // Gentle entrance animations
+    gsap.from('#heroContent > *', { opacity: 0, y: 18, duration: 0.9, stagger: 0.12, delay: 0.2, ease: 'power2.out' });
+    gsap.from('.stat-item', {
+      opacity: 0, y: 20, duration: 0.8, stagger: 0.1, ease: 'power2.out',
+      scrollTrigger: { trigger: '#stats', start: 'top 90%' }
+    });
+    gsap.from('.feature-card', {
+      opacity: 0, y: 24, duration: 0.8, stagger: 0.12, ease: 'power2.out',
+      scrollTrigger: { trigger: '#features', start: 'top 75%' }
+    });
+
+    // Subtle hover micro-interactions
+    const hoverEls = gsap.utils.toArray('.hero-cta, .feature-card');
+    const cleanups = hoverEls.map((el) => {
+      const over = () => gsap.to(el, { y: -3, duration: 0.3, ease: 'power2.out' });
+      const out = () => gsap.to(el, { y: 0, duration: 0.3, ease: 'power2.out' });
+      el.addEventListener('mouseenter', over);
+      el.addEventListener('mouseleave', out);
+      return () => { el.removeEventListener('mouseenter', over); el.removeEventListener('mouseleave', out); };
+    });
+
+    return () => { cleanups.forEach((c) => c()); cleanupFx(); };
+  }, { scope: root });
+
+  return (
+    <div ref={root} dir="ltr" className="landing-root selection:bg-cyan-500 selection:text-white antialiased min-h-screen flex flex-col font-sans">
+
+
+
+      {/* HERO SECTION */}
+      <main className="flex-grow">
+        <section id="hero" className="relative w-full min-h-[920px] lg:min-h-screen flex items-end justify-center pt-24 pb-16 overflow-hidden">
+          <div className="absolute inset-0 w-full h-full bg-no-repeat bg-cover bg-center will-change-transform" style={{ backgroundImage: "url('/BG.png')", imageRendering: 'crisp-edges' }} id="heroBgImage"></div>
+
+          <div className="absolute inset-0 pointer-events-none bg-gradient-to-t from-[#06080d] via-transparent to-black/40"></div>
+          <div className="absolute inset-0 pointer-events-none scanlines opacity-20"></div>
+
+          <div id="blueAuraGlow" className="aura-rim-blue absolute bottom-[6%] left-[-2%] w-[34vw] h-[72%] pointer-events-none z-10"></div>
+          <div id="redAuraGlow" className="aura-rim-red absolute bottom-[6%] right-[-2%] w-[34vw] h-[72%] pointer-events-none z-10"></div>
+
+          <canvas id="fx-canvas"></canvas>
+
+          <div id="heroContent" className="relative z-20 w-full max-w-4xl mx-auto px-4 text-center flex flex-col items-center justify-end pb-8">
+            <div id="liveBadge" className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-slate-950/85 border border-slate-800 shadow-[0_0_25px_rgba(0,229,255,0.2)] mb-4 backdrop-blur-md">
+              <span className="flex h-2 w-2 relative">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+              </span>
+              <span className="text-xs font-mono tracking-wider text-slate-300">
+                <span className="text-cyan-400 font-semibold">1,428</span> Coders Competing Live in Arenas
+              </span>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch justify-center gap-4 w-full sm:w-auto">
+              <Link to="/login" className="hero-cta group glass-panel w-full sm:w-64 rounded-2xl p-5 text-left border border-slate-800/80 hover:border-cyan-500/60 transition-all">
+                <div className="flex items-center gap-3 mb-4">
+                  <span className="flex items-center justify-center w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400">
+                    <LogIn className="w-5 h-5" />
+                  </span>
+                  <div>
+                    <div className="text-[10px] font-mono uppercase tracking-widest text-slate-400">Already a member?</div>
+                    <div className="text-base font-bold text-white">Welcome back</div>
+                  </div>
+                </div>
+                <span className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl font-black text-xs tracking-wider uppercase text-slate-950 bg-gradient-to-r from-cyan-400 via-sky-300 to-blue-400 group-hover:from-cyan-300 transition-all">
+                  Log in <ChevronRight className="w-4 h-4" />
+                </span>
+              </Link>
+
+              <Link to="/signup" className="hero-cta group glass-panel w-full sm:w-64 rounded-2xl p-5 text-left border border-slate-800/80 hover:border-cyan-500/60 transition-all">
+                <div className="flex items-center gap-3 mb-4">
+                  <span className="flex items-center justify-center w-10 h-10 rounded-xl bg-slate-900 border border-slate-700 text-slate-200">
+                    <UserPlus className="w-5 h-5" />
+                  </span>
+                  <div>
+                    <div className="text-[10px] font-mono uppercase tracking-widest text-slate-400">New to 3adela?</div>
+                    <div className="text-base font-bold text-white">Join the arena</div>
+                  </div>
+                </div>
+                <span className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl font-bold text-xs tracking-wider uppercase text-slate-200 border border-slate-700 bg-slate-900/80 group-hover:text-white group-hover:border-slate-500 transition-all">
+                  Create account <ChevronRight className="w-4 h-4" />
+                </span>
+              </Link>
+            </div>
+
+            <a href="#stats" className="mt-8 text-slate-400 hover:text-cyan-400 flex flex-col items-center gap-1 transition-colors opacity-70 hover:opacity-100">
+              <span className="text-[10px] uppercase font-mono tracking-widest text-slate-400">Scroll to Explore</span>
+              <ChevronsDown className="w-4 h-4 animate-bounce" />
+            </a>
+          </div>
+        </section>
+
+        {/* STATS */}
+        <section id="stats" className="relative z-30 -mt-6 max-w-6xl mx-auto px-4">
+          <div className="glass-panel rounded-2xl p-6 lg:p-8 border border-slate-800/90 shadow-[0_12px_40px_rgba(0,0,0,0.8)] backdrop-blur-2xl">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-6 lg:gap-8 divide-y md:divide-y-0 md:divide-x divide-slate-800/80">
+              <div className="stat-item flex flex-col items-center text-center px-4 pt-3 md:pt-0">
+                <div className="w-12 h-12 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center mb-3">
+                  <Users className="w-6 h-6 text-cyan-400" />
+                </div>
+                <div className="text-3xl lg:text-4xl font-black text-white font-mono">100+</div>
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 mt-1">Students</div>
+              </div>
+              <div className="stat-item flex flex-col items-center text-center px-4 pt-3 md:pt-0">
+                <div className="w-12 h-12 rounded-xl bg-red-500/10 border border-red-500/30 flex items-center justify-center mb-3">
+                  <Flame className="w-6 h-6 text-red-400" />
+                </div>
+                <div className="text-3xl lg:text-4xl font-black text-white font-mono">1v1</div>
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 mt-1">Duels</div>
+              </div>
+              <div className="stat-item flex flex-col items-center text-center px-4 pt-3 md:pt-0">
+                <div className="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mb-3">
+                  <Trophy className="w-6 h-6 text-amber-400" />
+                </div>
+                <div className="text-3xl lg:text-4xl font-black text-white font-mono">Weekly</div>
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 mt-1">Tournaments</div>
+              </div>
+              <div className="stat-item flex flex-col items-center text-center px-4 pt-3 md:pt-0">
+                <div className="w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center mb-3">
+                  <TrendingUp className="w-6 h-6 text-emerald-400" />
+                </div>
+                <div className="text-3xl lg:text-4xl font-black text-white font-mono">98.4%</div>
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 mt-1">Real Growth</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* FEATURES */}
+        <section id="features" className="relative z-30 max-w-7xl mx-auto px-4 py-20 lg:py-24">
+          <div className="text-center max-w-2xl mx-auto mb-14">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 text-xs font-mono uppercase tracking-widest mb-3">
+              <Cpu className="w-3.5 h-3.5" />
+              <span>Battleground Mechanics</span>
+            </div>
+            <h2 className="text-3xl lg:text-4xl font-extrabold text-white tracking-tight">
+              Engineered for <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500">Elite Competitors</span>
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="feature-card group rounded-2xl glass-panel p-6 border border-slate-800/80 hover:border-cyan-500/65 transition-all duration-300 flex flex-col justify-between">
+              <div>
+                <div className="w-14 h-14 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-cyan-400 mb-5">
+                  <Swords className="w-7 h-7" />
+                </div>
+                <h3 className="text-xl font-bold text-white">1v1 Duels</h3>
+                <p className="text-sm text-slate-400 mt-2.5">Challenge friends with real Codeforces problems in lightning-paced algorithmic showdowns.</p>
+              </div>
+            </div>
+            <div className="feature-card group rounded-2xl glass-panel p-6 border border-slate-800/80 hover:border-amber-500/65 transition-all duration-300 flex flex-col justify-between">
+              <div>
+                <div className="w-14 h-14 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-amber-400 mb-5">
+                  <Trophy className="w-7 h-7" />
+                </div>
+                <h3 className="text-xl font-bold text-white">Tournaments</h3>
+                <p className="text-sm text-slate-400 mt-2.5">Compete in high-stakes community events, knock-out brackets, and win big prizes.</p>
+              </div>
+            </div>
+            <div className="feature-card group rounded-2xl glass-panel p-6 border border-slate-800/80 hover:border-emerald-500/65 transition-all duration-300 flex flex-col justify-between">
+              <div>
+                <div className="w-14 h-14 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-emerald-400 mb-5">
+                  <BarChart3 className="w-7 h-7" />
+                </div>
+                <h3 className="text-xl font-bold text-white">Practice Mode</h3>
+                <p className="text-sm text-slate-400 mt-2.5">Solve curated problems across DP, graphs, math, and track your progress with AI.</p>
+              </div>
+            </div>
+            <div className="feature-card group rounded-2xl glass-panel p-6 border border-slate-800/80 hover:border-purple-500/65 transition-all duration-300 flex flex-col justify-between">
+              <div>
+                <div className="w-14 h-14 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-purple-400 mb-5">
+                  <Crown className="w-7 h-7" />
+                </div>
+                <h3 className="text-xl font-bold text-white">Leaderboards</h3>
+                <p className="text-sm text-slate-400 mt-2.5">Climb the seasonal ladders, earn arena tier titles, and become legendary.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      {/* FOOTER */}
+      <footer id="about" className="relative z-30 border-t border-slate-800/80 bg-slate-950/90 py-10 px-4">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6 text-center md:text-left">
+          <div className="flex items-center gap-2">
+            <span className="text-lg font-black tracking-wider text-cyan-400">3adela</span>
+            <span className="text-slate-600">|</span>
+            <span className="text-xs text-slate-400 font-mono">CODE • COMPETE • GROW</span>
+          </div>
+          <div className="text-xs font-mono text-slate-400">
+            © 2026 3adela Arena. All rights reserved.
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
+

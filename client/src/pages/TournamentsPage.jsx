@@ -54,9 +54,9 @@ export default function TournamentsPage() {
   return (
     <div className="space-y-6">
       {/* Tournament Top Bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-purple-900/40 pb-4">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/10 pb-4">
         <div>
-          <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded text-xs bg-pink-500/20 text-pink-300 font-bold mb-1 border border-pink-500/30">
+          <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded text-xs bg-red-500/20 text-red-300 font-bold mb-1 border border-red-500/30">
             Challonge Module • Single Elimination
           </div>
           <h2 className="text-2xl md:text-3xl font-bold font-gaming text-white">
@@ -75,7 +75,7 @@ export default function TournamentsPage() {
             href={bracketData?.tournament?.stream_url || 'https://twitch.tv'}
             target="_blank"
             rel="noreferrer"
-            className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-purple-600/30 transition-all"
+            className="glow-btn"
           >
             <Tv className="w-4 h-4" />
             <span>مشاهدة البث</span>
@@ -102,7 +102,7 @@ export default function TournamentsPage() {
                       key={match.id}
                       className={`cyber-card rounded-xl p-3 relative ${
                         isLive
-                          ? 'border-pink-500 shadow-lg shadow-pink-500/25'
+                          ? 'border-red-500 shadow-lg shadow-red-500/25'
                           : isCompleted
                           ? 'border-emerald-500/40'
                           : ''
@@ -116,7 +116,7 @@ export default function TournamentsPage() {
                           </span>
                         )}
                         {isLive && (
-                          <span className="text-pink-400 font-bold animate-pulse flex items-center gap-1">
+                          <span className="text-red-400 font-bold animate-pulse flex items-center gap-1">
                             <Swords className="w-3 h-3" /> LIVE NOW
                           </span>
                         )}

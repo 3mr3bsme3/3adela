@@ -49,7 +49,7 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-      <div className="w-full max-w-md bg-[#0F0E1F] border border-purple-800/60 rounded-2xl p-6 sm:p-8 shadow-2xl relative space-y-6">
+      <div className="w-full max-w-md bg-[#0d111c] border border-white/10 rounded-2xl p-6 sm:p-8 shadow-2xl relative space-y-6">
         
         {/* Close Button */}
         <button
@@ -93,7 +93,7 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
                   value={formData.display_name}
                   onChange={(e) => setFormData({ ...formData, display_name: e.target.value })}
                   placeholder="مثال: Ahmed CP"
-                  className="w-full bg-[#16142E] border border-purple-900/50 rounded-xl px-4 py-2.5 pr-10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
+                  className="w-full bg-[#0a0e17] border border-white/10 rounded-xl px-4 py-2.5 pr-10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
                 />
                 <User className="w-4 h-4 text-slate-400 absolute right-3 top-3" />
               </div>
@@ -111,7 +111,7 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
                 value={formData.username}
                 onChange={(e) => setFormData({ ...formData, username: e.target.value })}
                 placeholder={isLogin ? 'alex_hunter أو إيميلك' : 'اختر username فريد'}
-                className="w-full bg-[#16142E] border border-purple-900/50 rounded-xl px-4 py-2.5 pr-10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
+                className="w-full bg-[#0a0e17] border border-white/10 rounded-xl px-4 py-2.5 pr-10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
               />
               <User className="w-4 h-4 text-slate-400 absolute right-3 top-3" />
             </div>
@@ -127,7 +127,7 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                   placeholder="name@example.com"
-                  className="w-full bg-[#16142E] border border-purple-900/50 rounded-xl px-4 py-2.5 pr-10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
+                  className="w-full bg-[#0a0e17] border border-white/10 rounded-xl px-4 py-2.5 pr-10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
                 />
                 <Mail className="w-4 h-4 text-slate-400 absolute right-3 top-3" />
               </div>
@@ -143,7 +143,7 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
                 value={formData.password}
                 onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                 placeholder="••••••••"
-                className="w-full bg-[#16142E] border border-purple-900/50 rounded-xl px-4 py-2.5 pr-10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
+                className="w-full bg-[#0a0e17] border border-white/10 rounded-xl px-4 py-2.5 pr-10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
               />
               <Lock className="w-4 h-4 text-slate-400 absolute right-3 top-3" />
             </div>
@@ -152,7 +152,7 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 rounded-xl bg-gradient-to-r from-cyan-400 via-purple-600 to-pink-500 text-white font-bold text-xs tracking-wider shadow-lg shadow-purple-500/25 hover:opacity-95 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+            className="glow-btn"
           >
             <span>{loading ? 'جاري التحميل...' : isLogin ? 'دخول' : 'تسجيل الحساب'}</span>
             <ArrowRight className="w-4 h-4" />
@@ -160,7 +160,7 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
         </form>
 
         {/* Switch Between Login & Register */}
-        <div className="text-center pt-2 border-t border-purple-900/30 text-xs text-slate-400">
+        <div className="text-center pt-2 border-t border-white/10 text-xs text-slate-400">
           {isLogin ? 'ليس لديك حساب؟ ' : 'لديك حساب بالفعل؟ '}
           <button
             onClick={() => {

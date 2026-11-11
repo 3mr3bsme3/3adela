@@ -1,0 +1,323 @@
+/* ===== Login / Signup — Floating-label underline form + animated neon border submit button ===== */
+
+.auth-page {
+  position: relative;
+  background: #06080d;
+  color: #f1f5f9;
+  font-family: 'Inter', system-ui, sans-serif;
+  overflow: hidden;
+}
+
+/* same blue / red dual aura as the landing hero */
+.auth-aura-blue, .auth-aura-red {
+  position: absolute;
+  bottom: 6%;
+  width: 40vw;
+  height: 75%;
+  pointer-events: none;
+  filter: blur(40px);
+  mix-blend-mode: screen;
+}
+.auth-aura-blue { left: -4%; background: radial-gradient(ellipse at 35% 55%, rgba(0, 180, 255, 0.16) 0%, rgba(0, 90, 200, 0.05) 45%, transparent 70%); }
+.auth-aura-red { right: -4%; background: radial-gradient(ellipse at 65% 55%, rgba(255, 90, 20, 0.16) 0%, rgba(200, 30, 30, 0.05) 45%, transparent 70%); }
+
+/* subtle grid texture */
+.auth-page::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 56px 56px;
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 30%, transparent 78%);
+  mask-image: radial-gradient(ellipse at center, #000 30%, transparent 78%);
+  pointer-events: none;
+}
+
+/* ---------- Login Box (Themed for 3adela Cosmic / Cyan Arena) ---------- */
+.login-box {
+  position: relative;
+  width: 100%;
+  max-width: 430px;
+  padding: 40px;
+  background: rgba(8, 12, 24, 0.78);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-sizing: border-box;
+  border: 1px solid rgba(34, 211, 238, 0.2);
+  box-shadow:
+    0 20px 45px rgba(0, 0, 0, 0.65),
+    0 0 36px rgba(34, 211, 238, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  border-radius: 20px;
+}
+
+.login-box__title {
+  margin: 0 0 6px;
+  padding: 0;
+  color: #f8fafc;
+  text-align: center;
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.login-box__subtitle {
+  margin: 0 0 32px;
+  padding: 0;
+  color: #94a3b8;
+  text-align: center;
+  font-size: 0.85rem;
+}
+
+.login-box .user-box {
+  position: relative;
+}
+
+.login-box .user-box input {
+  width: 100%;
+  padding: 10px 0;
+  font-size: 15px;
+  color: #f8fafc;
+  margin-bottom: 30px;
+  border: none;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.45);
+  outline: none;
+  background: transparent;
+  transition: border-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+.login-box .user-box input:focus {
+  border-bottom-color: #22d3ee;
+  box-shadow: 0 2px 0 0 rgba(34, 211, 238, 0.35);
+}
+
+.login-box .user-box input:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 100px #090d1a inset;
+  -webkit-text-fill-color: #f8fafc;
+}
+
+.login-box .user-box label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 10px 0;
+  font-size: 15px;
+  color: #94a3b8;
+  pointer-events: none;
+  transition: 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.login-box .user-box input:focus ~ label,
+.login-box .user-box input:not(:placeholder-shown) ~ label,
+.login-box .user-box input:valid ~ label {
+  top: -20px;
+  left: 0;
+  color: #22d3ee;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* ---------- Animated 4-Span Neon Border Submit Button ---------- */
+.login-box .login-box__submit {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 13px 24px;
+  font-weight: 800;
+  color: #67e8f9;
+  font-size: 14px;
+  text-decoration: none;
+  text-transform: uppercase;
+  overflow: hidden;
+  transition: 0.4s ease;
+  margin-top: 14px;
+  letter-spacing: 3px;
+  background: rgba(34, 211, 238, 0.06);
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.login-box .login-box__submit:hover:not(:disabled) {
+  background: linear-gradient(90deg, #22d3ee, #38bdf8, #60a5fa);
+  color: #040b16;
+  border-radius: 8px;
+  box-shadow:
+    0 0 15px rgba(34, 211, 238, 0.55),
+    0 0 35px rgba(34, 211, 238, 0.3);
+}
+
+.login-box .login-box__submit:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.login-box .login-box__submit span {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+}
+
+.login-box .login-box__submit span:nth-child(1) {
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #22d3ee);
+  animation: btn-anim1 1.5s linear infinite;
+}
+
+@keyframes btn-anim1 {
+  0% {
+    left: -100%;
+  }
+  50%, 100% {
+    left: 100%;
+  }
+}
+
+.login-box .login-box__submit span:nth-child(2) {
+  top: -100%;
+  right: 0;
+  width: 2px;
+  height: 100%;
+  background: linear-gradient(180deg, transparent, #38bdf8);
+  animation: btn-anim2 1.5s linear infinite;
+  animation-delay: 0.375s;
+}
+
+@keyframes btn-anim2 {
+  0% {
+    top: -100%;
+  }
+  50%, 100% {
+    top: 100%;
+  }
+}
+
+.login-box .login-box__submit span:nth-child(3) {
+  bottom: 0;
+  right: -100%;
+  width: 100%;
+  height: 2px;
+  background: linear-gradient(270deg, transparent, #22d3ee);
+  animation: btn-anim3 1.5s linear infinite;
+  animation-delay: 0.75s;
+}
+
+@keyframes btn-anim3 {
+  0% {
+    right: -100%;
+  }
+  50%, 100% {
+    right: 100%;
+  }
+}
+
+.login-box .login-box__submit span:nth-child(4) {
+  bottom: -100%;
+  left: 0;
+  width: 2px;
+  height: 100%;
+  background: linear-gradient(360deg, transparent, #38bdf8);
+  animation: btn-anim4 1.5s linear infinite;
+  animation-delay: 1.125s;
+}
+
+@keyframes btn-anim4 {
+  0% {
+    bottom: -100%;
+  }
+  50%, 100% {
+    bottom: 100%;
+  }
+}
+
+.login-box__footer {
+  margin: 26px 0 0;
+  color: #94a3b8;
+  font-size: 14px;
+  text-align: center;
+}
+
+.login-box a.a2 {
+  color: #22d3ee;
+  font-weight: 600;
+  text-decoration: none;
+  transition: color 0.25s ease, text-shadow 0.25s ease;
+}
+
+.login-box a.a2:hover {
+  background: transparent;
+  color: #67e8f9;
+  text-shadow: 0 0 10px rgba(34, 211, 238, 0.45);
+  border-radius: 5px;
+}
+
+/* ---------- Bounce loader ---------- */
+.ld-wrap { width: 64px; height: 22px; position: relative; z-index: 1; }
+.ld-circle {
+  width: 8px; height: 8px;
+  position: absolute;
+  border-radius: 50%;
+  background-color: currentColor;
+  left: 15%;
+  transform-origin: 50%;
+  animation: ld-circle 0.5s alternate infinite ease;
+}
+.ld-circle:nth-child(2) { left: 45%; animation-delay: 0.2s; }
+.ld-circle:nth-child(3) { left: auto; right: 15%; animation-delay: 0.3s; }
+@keyframes ld-circle {
+  0% { top: 18px; height: 3px; border-radius: 50px 50px 25px 25px; transform: scaleX(1.7); }
+  40% { height: 8px; border-radius: 50%; transform: scaleX(1); }
+  100% { top: 0; }
+}
+.ld-shadow {
+  width: 8px; height: 2px;
+  border-radius: 50%;
+  background-color: rgba(0, 0, 0, 0.35);
+  position: absolute;
+  top: 21px;
+  transform-origin: 50%;
+  z-index: -1;
+  left: 15%;
+  filter: blur(1px);
+  animation: ld-shadow 0.5s alternate infinite ease;
+}
+.ld-shadow:nth-child(5) { left: 45%; animation-delay: 0.2s; }
+.ld-shadow:nth-child(6) { left: auto; right: 15%; animation-delay: 0.3s; }
+@keyframes ld-shadow {
+  0% { transform: scaleX(1.5); }
+  40% { transform: scaleX(1); opacity: 0.7; }
+  100% { transform: scaleX(0.2); opacity: 0.4; }
+}
+
+/* ---------- Side brand panel ---------- */
+.auth-feature {
+  background: rgba(13, 17, 28, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: border-color 0.3s ease, background 0.3s ease;
+}
+.auth-feature:hover { border-color: rgba(6, 182, 212, 0.55); background: rgba(13, 17, 28, 0.85); }
+
+/* ---------- Cosmic image background ---------- */
+.auth-page--img {
+  background:
+    radial-gradient(ellipse at center, rgba(6, 8, 13, 0.15) 0%, rgba(6, 8, 13, 0.7) 100%),
+    linear-gradient(180deg, rgba(6, 8, 13, 0.45) 0%, rgba(6, 8, 13, 0.2) 40%, rgba(6, 8, 13, 0.7) 100%),
+    url('/auth-bg.png') center / cover no-repeat fixed,
+    #06080d;
+}
+.auth-page--img::before,
+.auth-page--img .auth-aura-blue,
+.auth-page--img .auth-aura-red { display: none; }
+.auth-page--img .auth-feature { background: rgba(8, 11, 20, 0.5); }
+

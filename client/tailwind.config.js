@@ -19,10 +19,13 @@ export default {
         }
       },
       fontFamily: {
-        gaming: ['Orbitron', 'Inter', 'sans-serif'],
+        sans: ['Inter', 'Cairo', 'system-ui', 'sans-serif'],
+        mono: ['JetBrains Mono', 'Cairo', 'monospace'],
+        gaming: ['Inter', 'Cairo', 'sans-serif'],
         arabic: ['Cairo', 'sans-serif']
       }
     },
   },
   plugins: [],
 }
+

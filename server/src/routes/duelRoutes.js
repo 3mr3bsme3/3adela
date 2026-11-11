@@ -11,6 +11,7 @@ router.get('/:id', duelController.getDuelDetails);
 router.get('/:id/submissions', duelController.getMatchSubmissions);
 router.get('/:id/chat', duelController.getDuelChat);
 router.post('/:id/start', authMiddleware, duelController.startMatch);
+router.put('/:id/settings', authMiddleware, duelController.updateDuelSettings);
 router.post('/:id/leave', authMiddleware, duelController.leaveOrCancelDuel);
 router.post('/:id/poll', duelController.checkDuelSubmissions);
 

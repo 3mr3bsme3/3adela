@@ -278,11 +278,25 @@ class SubmissionWatcher {
         delta1 = elo.deltaA;
         delta2 = elo.deltaB;
 
-        await pool.query('UPDATE users SET duel_rating = ? WHERE id = ?', [elo.newRatingA, match.player1_id]);
-        await pool.query('UPDATE users SET duel_rating = ? WHERE id = ?', [elo.newRatingB, match.player2_id]);
+        await pool.query(
+          'UPDATE users SET duel_rating = ?, peak_duel_rating = GREATEST(COALESCE(peak_duel_rating, 1200), ?) WHERE id = ?',
+          [elo.newRatingA, elo.newRatingA, match.player1_id]
+        );
+        await pool.query(
+          'UPDATE users SET duel_rating = ?, peak_duel_rating = GREATEST(COALESCE(peak_duel_rating, 1200), ?) WHERE id = ?',
+          [elo.newRatingB, elo.newRatingB, match.player2_id]
+        );
 
         await pool.query('INSERT INTO rating_history (user_id, match_id, old_rating, new_rating) VALUES (?, ?, ?, ?)', [match.player1_id, match.id, match.p1_rating, elo.newRatingA]);
         await pool.query('INSERT INTO rating_history (user_id, match_id, old_rating, new_rating) VALUES (?, ?, ?, ?)', [match.player2_id, match.id, match.p2_rating, elo.newRatingB]);
+      }
+
+      // Award +10 XP to winner and -10 XP to loser (clamped to >= 0)
+      if (winnerId) {
+        await pool.query('UPDATE users SET xp = xp + 10 WHERE id = ?', [winnerId]);
+      }
+      if (loserId) {
+        await pool.query('UPDATE users SET xp = GREATEST(0, CAST(xp AS SIGNED) - 10) WHERE id = ?', [loserId]);
       }
 
       await pool.query(
@@ -301,7 +315,9 @@ class SubmissionWatcher {
           delta1,
           delta2,
           winnerRatingDelta: isP1Winner ? delta1 : delta2,
-          loserRatingDelta: isP1Winner ? delta2 : delta1
+          loserRatingDelta: isP1Winner ? delta2 : delta1,
+          winnerXpDelta: 10,
+          loserXpDelta: -10
         });
       }
     }

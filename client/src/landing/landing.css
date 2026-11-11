@@ -1,0 +1,54 @@
+/* ===== Landing page styles — copied literally from isnpiration/v3.html ===== */
+.landing-root {
+  background-color: #06080d;
+  color: #f1f5f9;
+  font-family: 'Inter', sans-serif;
+  overflow-x: hidden;
+}
+
+.glass-panel {
+  background: rgba(13, 17, 28, 0.72);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.45);
+}
+
+.glass-nav {
+  background: rgba(6, 8, 13, 0.75);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+#fx-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 15;
+  mix-blend-mode: screen;
+}
+
+.aura-rim-blue {
+  background: radial-gradient(ellipse at 35% 55%, rgba(0, 180, 255, 0.12) 0%, rgba(0, 90, 200, 0.04) 45%, transparent 70%);
+  filter: blur(40px);
+  mix-blend-mode: screen;
+}
+
+.aura-rim-red {
+  background: radial-gradient(ellipse at 65% 55%, rgba(255, 90, 20, 0.14) 0%, rgba(200, 30, 30, 0.04) 45%, transparent 70%);
+  filter: blur(40px);
+  mix-blend-mode: screen;
+}
+
+.scanlines {
+  background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.2) 50%);
+  background-size: 100% 4px;
+  pointer-events: none;
+}
+
+html.landing-active { scroll-behavior: smooth; }
+
