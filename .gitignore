@@ -40,6 +40,7 @@ client/.vite/
 .eslintcache/
 
 # User uploads & temporary files
+*.pem
 server/uploads/*
 !server/uploads/.gitkeep
 uploads/*

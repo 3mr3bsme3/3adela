@@ -1,0 +1,415 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: '3adela Platform - Automated Cloud Infrastructure (VPC, Subnets, IGW, Security Groups, EC2, RDS MySQL, S3)'
+
+Parameters:
+  KeyName:
+    Type: AWS::EC2::KeyPair::KeyName
+    Default: '3adela-key'
+    Description: Name of an existing EC2 KeyPair for SSH access
+  DBPassword:
+    Type: String
+    NoEcho: true
+    Default: 'AdelaSecurePass2026!'
+    Description: MySQL Master Password
+
+Resources:
+  # ===========================================================================
+  # 1. NETWORKING (Amazon VPC, Internet Gateway, Subnets, Route Tables)
+  # ===========================================================================
+  VPC:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: 3adela-vpc
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name
+          Value: 3adela-igw
+
+  AttachGateway:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref VPC
+      InternetGatewayId: !Ref InternetGateway
+
+  PublicSubnet1:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: 10.0.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      MapPublicIpOnLaunch: true
+      Tags:
+        - Key: Name
+          Value: 3adela-public-subnet-1
+
+  PublicSubnet2:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: 10.0.2.0/24
+      AvailabilityZone: !Select [1, !GetAZs '']
+      MapPublicIpOnLaunch: true
+      Tags:
+        - Key: Name
+          Value: 3adela-public-subnet-2
+
+  PrivateSubnet1:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: 10.0.11.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: 3adela-private-subnet-1
+
+  PrivateSubnet2:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: 10.0.12.0/24
+      AvailabilityZone: !Select [1, !GetAZs '']
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: 3adela-private-subnet-2
+
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref VPC
+      Tags:
+        - Key: Name
+          Value: 3adela-public-rt
+
+  PublicRoute:
+    Type: AWS::EC2::Route
+    DependsOn: AttachGateway
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  PublicSubnet1RouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnet1
+      RouteTableId: !Ref PublicRouteTable
+
+  PublicSubnet2RouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnet2
+      RouteTableId: !Ref PublicRouteTable
+
+  PrivateRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref VPC
+      Tags:
+        - Key: Name
+          Value: 3adela-private-rt
+
+  PrivateSubnet1RouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateSubnet1
+      RouteTableId: !Ref PrivateRouteTable
+
+  PrivateSubnet2RouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateSubnet2
+      RouteTableId: !Ref PrivateRouteTable
+
+  # ===========================================================================
+  # 2. SECURITY GROUPS (Web Tier & Database Tier)
+  # ===========================================================================
+  WebSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow HTTP, HTTPS, SSH, and Node app traffic
+      VpcId: !Ref VPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 5000
+          ToPort: 5000
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Name
+          Value: 3adela-web-sg
+
+  DatabaseSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow MySQL access strictly from Web Security Group
+      VpcId: !Ref VPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 3306
+          ToPort: 3306
+          SourceSecurityGroupId: !Ref WebSecurityGroup
+      Tags:
+        - Key: Name
+          Value: 3adela-rds-sg
+
+  # ===========================================================================
+  # 3. AMAZON S3 (Static Assets & Avatar Uploads)
+  # ===========================================================================
+  S3Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub '3adela-assets-${AWS::AccountId}'
+      CorsConfiguration:
+        CorsRules:
+          - AllowedHeaders: ['*']
+            AllowedMethods: [GET, PUT, POST, HEAD]
+            AllowedOrigins: ['*']
+            MaxAge: 3000
+      Tags:
+        - Key: Name
+          Value: 3adela-assets
+
+  # ===========================================================================
+  # 4. AMAZON RDS (MySQL 8.0 in Private Subnets)
+  # ===========================================================================
+  DBSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Subnet group for 3adela MySQL RDS
+      SubnetIds:
+        - !Ref PrivateSubnet1
+        - !Ref PrivateSubnet2
+      Tags:
+        - Key: Name
+          Value: 3adela-db-subnet-group
+
+  RDSInstance:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBInstanceIdentifier: adela-mysql-db
+      Engine: mysql
+      EngineVersion: '8.0.46'
+      DBInstanceClass: db.t3.micro
+      AllocatedStorage: 20
+      StorageType: gp2
+      MasterUsername: admin
+      MasterUserPassword: !Ref DBPassword
+      VPCSecurityGroups:
+        - !Ref DatabaseSecurityGroup
+      DBSubnetGroupName: !Ref DBSubnetGroup
+      PubliclyAccessible: false
+      MultiAZ: false
+      BackupRetentionPeriod: 0
+      DeleteAutomatedBackups: true
+      Tags:
+        - Key: Name
+          Value: adela-mysql-db
+
+  # ===========================================================================
+  # 5. IAM ROLE & INSTANCE PROFILE FOR EC2
+  # ===========================================================================
+  EC2Role:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: 3adela-ec2-app-role
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonS3FullAccess
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+
+  EC2InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: 3adela-ec2-instance-profile
+      Roles:
+        - !Ref EC2Role
+
+  # ===========================================================================
+  # 6. AMAZON EC2 (Web & App Server running Node.js + Nginx)
+  # ===========================================================================
+  EC2Instance:
+    Type: AWS::EC2::Instance
+    DependsOn:
+      - AttachGateway
+      - RDSInstance
+    Properties:
+      InstanceType: t3.micro
+      ImageId: ami-084df9e6ad4622caf # Ubuntu 24.04 LTS (eu-north-1)
+      KeyName: !Ref KeyName
+      SubnetId: !Ref PublicSubnet1
+      SecurityGroupIds:
+        - !Ref WebSecurityGroup
+      IamInstanceProfile: !Ref EC2InstanceProfile
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs:
+            VolumeSize: 20
+            VolumeType: gp3
+            DeleteOnTermination: true
+      Tags:
+        - Key: Name
+          Value: 3adela-web-server
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -e
+          exec > /var/log/3adela-install.log 2>&1
+          echo "==== Starting 3adela Automated Deployment ===="
+          date
+
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -y
+          apt-get install -y git curl nginx mysql-client jq
+
+          # Install Node.js 20 LTS
+          curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+          apt-get install -y nodejs
+          npm install -g pm2
+
+          # Clone repository
+          mkdir -p /var/www
+          cd /var/www
+          git clone https://github.com/3mr3bsme3/3adela.git 3adela
+          cd /var/www/3adela
+
+          RDS_HOST="${RDSInstance.Endpoint.Address}"
+          echo "Connecting to RDS at $RDS_HOST:3306..."
+          until mysqladmin ping -h "$RDS_HOST" -u admin -p'${DBPassword}' --silent; do
+              echo "Waiting for RDS MySQL..."
+              sleep 10
+          done
+          echo "RDS MySQL is ready!"
+
+          # Initialize Database Schema
+          mysql -h "$RDS_HOST" -u admin -p'${DBPassword}' < /var/www/3adela/database/init_schema.sql
+          echo "Database schema imported successfully!"
+
+          # Configure server .env
+          cat <<EOF > /var/www/3adela/server/.env
+          PORT=5000
+          NODE_ENV=production
+
+          # MySQL Database
+          DB_HOST=$RDS_HOST
+          DB_PORT=3306
+          DB_USER=admin
+          DB_PASSWORD=${DBPassword}
+          DB_NAME=3adela_db
+
+          # JWT Secret
+          JWT_SECRET=3adela_super_secret_jwt_key_2026_cloud_aast
+          JWT_EXPIRES_IN=7d
+
+          # AWS S3 Settings
+          AWS_REGION=${AWS::Region}
+          AWS_ACCESS_KEY_ID=AKIA4F7GY7HYVJ3J7BHM
+          AWS_SECRET_ACCESS_KEY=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
+          AWS_S3_BUCKET_NAME=${S3Bucket}
+
+          # Codeforces Settings
+          CF_API_BASE=https://codeforces.com/api
+          POLL_INTERVAL_MS=3000
+          EOF
+
+          # Install server dependencies and launch with PM2
+          cd /var/www/3adela/server
+          npm install --omit=dev
+          pm2 start src/server.js --name "3adela-backend"
+          pm2 startup systemd -u root --hp /root
+          pm2 save
+
+          # Build React Vite Frontend
+          cd /var/www/3adela/client
+          npm install
+          npm run build
+
+          # Setup Nginx
+          cat <<'NGINX_CONF' > /etc/nginx/sites-available/default
+          server {
+              listen 80 default_server;
+              listen [::]:80 default_server;
+
+              root /var/www/3adela/client/dist;
+              index index.html;
+
+              server_name _;
+
+              location / {
+                  try_files $uri $uri/ /index.html;
+              }
+
+              location /api/ {
+                  proxy_pass http://localhost:5000/api/;
+                  proxy_http_version 1.1;
+                  proxy_set_header Host $host;
+                  proxy_set_header X-Real-IP $remote_addr;
+                  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+              }
+
+              location /socket.io/ {
+                  proxy_pass http://localhost:5000/socket.io/;
+                  proxy_http_version 1.1;
+                  proxy_set_header Upgrade $http_upgrade;
+                  proxy_set_header Connection "upgrade";
+                  proxy_set_header Host $host;
+                  proxy_set_header X-Real-IP $remote_addr;
+                  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+              }
+
+              location /uploads/ {
+                  proxy_pass http://localhost:5000/uploads/;
+                  proxy_http_version 1.1;
+                  proxy_set_header Host $host;
+              }
+          }
+          NGINX_CONF
+
+          nginx -t
+          systemctl restart nginx
+          echo "==== 3adela Deployment Completed Successfully ===="
+          date
+
+Outputs:
+  VPCId:
+    Description: VPC ID
+    Value: !Ref VPC
+  WebServerPublicIP:
+    Description: EC2 Public IPv4 Address
+    Value: !GetAtt EC2Instance.PublicIp
+  WebServerURL:
+    Description: Live Website URL
+    Value: !Sub 'http://${EC2Instance.PublicIp}'
+  RDSEndpoint:
+    Description: RDS MySQL Endpoint Address
+    Value: !GetAtt RDSInstance.Endpoint.Address
+  S3BucketName:
+    Description: S3 Assets Bucket Name
+    Value: !Ref S3Bucket
