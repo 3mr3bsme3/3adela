@@ -196,9 +196,19 @@ class UserController {
 
       await pool.query('UPDATE users SET avatar_url = ? WHERE id = ?', [avatarUrl, userId]);
 
+      const [users] = await pool.query(
+        `SELECT id, username, email, display_name, cf_handle, cf_verified, cf_rating, cf_max_rating,
+                cf_rank_title, duel_rating, peak_duel_rating, ranked_points, ranked_wins, ranked_losses,
+                xp, level, coins, streak_days, avatar_url, frame_url, country, bio, role, created_at
+         FROM users WHERE id = ?`,
+        [userId]
+      );
+
       return res.json({
-        message: 'Avatar uploaded and stored successfully.',
-        avatarUrl
+        message: 'Avatar uploaded to Amazon S3 and stored successfully.',
+        avatarUrl,
+        storage: avatarUrl.includes('amazonaws.com') ? 'Amazon S3' : 'Local',
+        user: users[0]
       });
     } catch (error) {
       console.error('[Upload Error]', error);

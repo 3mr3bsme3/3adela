@@ -262,6 +262,7 @@ class TeamDuelController {
           displayName: m.display_name || m.username,
           cfHandle: m.cf_handle,
           duelRating: m.duel_rating,
+          avatarUrl: m.avatar_url || null,
           isReady: false
         }));
 

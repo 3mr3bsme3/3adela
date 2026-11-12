@@ -129,6 +129,7 @@ class TournamentController {
             displayName: p.display_name || p.username,
             cfHandle: p.cf_handle,
             rating: p.duel_rating || 1200,
+            avatarUrl: p.avatar_url || null,
             played: 0,
             won: 0,
             drawn: 0,

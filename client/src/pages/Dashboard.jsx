@@ -158,10 +158,18 @@ export default function Dashboard({ user, onStartDuel, onViewTournament }) {
 
           <div className="flex items-center gap-4">
             <div className="relative w-16 h-16 rounded-full border-2 border-sky-500 p-0.5 shadow-lg shadow-sky-500/30 flex items-center justify-center">
-              <div className="w-full h-full rounded-full bg-gradient-to-br from-indigo-900 via-slate-800 to-black flex items-center justify-center text-2xl">
-                🥷
+              <div className="w-full h-full rounded-full bg-gradient-to-br from-indigo-900 via-slate-800 to-black flex items-center justify-center text-2xl relative overflow-hidden">
+                {user?.avatar_url && !String(user.avatar_url).includes('default_warrior.png') && (
+                  <img
+                    src={user.avatar_url}
+                    alt={user?.display_name || user?.username || 'Player'}
+                    className="w-full h-full rounded-full object-cover absolute inset-0 z-10"
+                    onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                  />
+                )}
+                <span>🥷</span>
               </div>
-              <span className="absolute bottom-0 right-0 w-4 h-4 rounded-full bg-emerald-500 border-2 border-[#080b12]"></span>
+              <span className="absolute bottom-0 right-0 w-4 h-4 rounded-full bg-emerald-500 border-2 border-[#080b12] z-20"></span>
             </div>
             <div>
               <div className="flex items-center gap-1.5">

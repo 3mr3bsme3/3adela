@@ -81,6 +81,9 @@ export default function DuelMediaRoom({
   const remoteTheaterRef = useRef(null);
 
   const opponentName = opponent?.display_name || opponent?.username || 'المنافس';
+  const myAvatarUrl = user?.avatar_url && !String(user.avatar_url).includes('default_warrior.png') ? user.avatar_url : null;
+  const rawOppAvatar = opponent?.avatar_url || opponent?.avatarUrl || null;
+  const opponentAvatarUrl = rawOppAvatar && !String(rawOppAvatar).includes('default_warrior.png') ? rawOppAvatar : null;
 
   // Sync remoteAudioRef mute state whenever remoteMediaState.isMicOn changes
   useEffect(() => {
@@ -423,11 +426,39 @@ export default function DuelMediaRoom({
     };
   }, [matchId, user?.id, provider]);
 
+  const redirectToSecureOrigin = () => {
+    const host = window.location.hostname;
+    const secureHost = /^\d+\.\d+\.\d+\.\d+$/.test(host)
+      ? `${host.replace(/\./g, '-')}.sslip.io`
+      : host;
+    let hash = window.location.hash;
+    try {
+      const token = localStorage.getItem('token');
+      const savedUser = localStorage.getItem('user');
+      if (token && savedUser) {
+        const payload = JSON.stringify({ token, user: JSON.parse(savedUser) });
+        const b64 = window.btoa(unescape(encodeURIComponent(payload)));
+        hash = `#auth_bridge=${encodeURIComponent(b64)}`;
+      }
+    } catch (e) {}
+    window.location.href = `https://${secureHost}${window.location.pathname}${window.location.search}${hash}`;
+  };
+
   // 4. Toggle Camera
   const toggleCamera = async () => {
     setMediaError(null);
     const nextState = !isCameraOn;
     try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        if (window.location.protocol === 'http:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+          setMediaError('جارٍ تحويلك تلقائياً إلى الرابط المشفر (HTTPS) لتفعيل الكاميرا والمايك...');
+          redirectToSecureOrigin();
+          return;
+        }
+        setMediaError('المتصفح يمنع الوصول للكاميرا على الروابط غير المشفرة (HTTP). استخدم HTTPS.');
+        return;
+      }
+
       if (provider === 'livekit' && lkRoomRef.current) {
         await lkRoomRef.current.localParticipant.setCameraEnabled(nextState);
         if (nextState) {
@@ -498,7 +529,12 @@ export default function DuelMediaRoom({
     const nextState = !isMicOn;
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        setMediaError('المتصفح يمنع الوصول للميكروفون على الروابط غير المشفرة (HTTP). استخدم localhost أو HTTPS.');
+        if (window.location.protocol === 'http:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+          setMediaError('جارٍ تحويلك تلقائياً إلى الرابط المشفر (HTTPS) لتفعيل الكاميرا والمايك...');
+          redirectToSecureOrigin();
+          return;
+        }
+        setMediaError('المتصفح يمنع الوصول للميكروفون على الروابط غير المشفرة (HTTP). استخدم HTTPS.');
         return;
       }
 
@@ -577,6 +613,15 @@ export default function DuelMediaRoom({
     const nextState = !isScreenShareOn;
     try {
       if (nextState) {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+          if (window.location.protocol === 'http:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+            setMediaError('جارٍ تحويلك تلقائياً إلى الرابط المشفر (HTTPS) لتفعيل مشاركة الشاشة...');
+            redirectToSecureOrigin();
+            return;
+          }
+          setMediaError('المتصفح يمنع مشاركة الشاشة على الروابط غير المشفرة (HTTP). استخدم HTTPS.');
+          return;
+        }
         if (provider === 'livekit' && lkRoomRef.current) {
           await lkRoomRef.current.localParticipant.setScreenShareEnabled(true);
         } else {
@@ -942,7 +987,7 @@ export default function DuelMediaRoom({
               {(!isCameraOn && !isScreenShareOn) && (
                 <div className="flex flex-col items-center justify-center p-4 text-center">
                   <div
-                    className={`w-12 h-12 rounded-full bg-cyan-500/10 border flex items-center justify-center mb-2 transition-all ${
+                    className={`w-12 h-12 rounded-full bg-cyan-500/10 border flex items-center justify-center mb-2 transition-all relative overflow-hidden ${
                       isMicOn ? 'border-emerald-400 shadow-[0_0_20px_rgba(16,185,129,0.45)]' : 'border-cyan-500/30'
                     }`}
                     style={
@@ -951,6 +996,14 @@ export default function DuelMediaRoom({
                         : undefined
                     }
                   >
+                    {myAvatarUrl && (
+                      <img
+                        src={myAvatarUrl}
+                        alt={user?.display_name || user?.username || 'You'}
+                        className="w-full h-full rounded-full object-cover absolute inset-0 z-10"
+                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                      />
+                    )}
                     <User className="w-6 h-6 text-cyan-300" />
                   </div>
                   <span className="text-xs font-bold text-white">أنت ({user?.display_name || user?.username})</span>
@@ -992,9 +1045,17 @@ export default function DuelMediaRoom({
 
               {(!remoteMediaState.isCameraOn && !remoteMediaState.isScreenShareOn) && (
                 <div className="flex flex-col items-center justify-center p-4 text-center">
-                  <div className={`w-12 h-12 rounded-full bg-amber-500/10 border flex items-center justify-center mb-2 transition-all ${
+                  <div className={`w-12 h-12 rounded-full bg-amber-500/10 border flex items-center justify-center mb-2 transition-all relative overflow-hidden ${
                     remoteMediaState.isMicOn ? 'border-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.3)] animate-pulse' : 'border-amber-500/30'
                   }`}>
+                    {opponentAvatarUrl && (
+                      <img
+                        src={opponentAvatarUrl}
+                        alt={opponentName}
+                        className="w-full h-full rounded-full object-cover absolute inset-0 z-10"
+                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                      />
+                    )}
                     <User className="w-6 h-6 text-amber-300" />
                   </div>
                   <span className="text-xs font-bold text-white">{opponentName}</span>

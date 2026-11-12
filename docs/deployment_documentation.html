@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title>3adela Platform — Comprehensive AWS Cloud Deployment Documentation</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 14mm 14mm 16mm 14mm;
+    }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+      color: #1e293b;
+      background: #ffffff;
+      line-height: 1.55;
+      font-size: 12.5px;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    .page-break {
+      page-break-before: always;
+    }
+    tr, .card, .why-box, .sec-box, pre, .diagram-frame {
+      page-break-inside: avoid;
+    }
+    h1, h2, h3, h4, .section-title, .sub-title {
+      page-break-after: avoid;
+    }
+    /* Cover / Header Banner */
+    .hero-header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 60%, #0f3460 100%);
+      color: #ffffff;
+      padding: 26px 30px;
+      border-radius: 14px;
+      border-bottom: 5px solid #06b6d4;
+      margin-bottom: 18px;
+    }
+    .hero-badge {
+      display: inline-block;
+      background: rgba(6, 182, 212, 0.2);
+      border: 1px solid #22d3ee;
+      color: #67e8f9;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 3px 12px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+    .hero-header h1 {
+      font-size: 24px;
+      font-weight: 800;
+      margin-bottom: 6px;
+      color: #ffffff;
+    }
+    .hero-header h2 {
+      font-size: 15px;
+      font-weight: 600;
+      color: #cbd5e1;
+      margin-bottom: 14px;
+    }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      background: rgba(255, 255, 255, 0.07);
+      padding: 12px 16px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 12px;
+    }
+    .meta-item strong {
+      color: #38bdf8;
+      display: block;
+      font-size: 11px;
+    }
+    .meta-item span {
+      color: #f8fafc;
+      font-family: Consolas, monospace;
+      font-weight: 700;
+    }
+
+    /* Section Headings */
+    .section-title {
+      background: #f1f5f9;
+      border-right: 5px solid #0284c7;
+      padding: 9px 14px;
+      font-size: 16.5px;
+      font-weight: 800;
+      color: #0f172a;
+      margin: 18px 0 12px 0;
+      border-radius: 6px 0 0 6px;
+    }
+    .sub-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #0369a1;
+      margin: 12px 0 6px 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    p {
+      margin-bottom: 8px;
+      text-align: justify;
+    }
+
+    ul, ol {
+      margin: 6px 22px 12px 0;
+    }
+    li {
+      margin-bottom: 5px;
+    }
+
+    /* Info / Why Boxes */
+    .why-box {
+      background: #f0fdf4;
+      border: 1px solid #86efac;
+      border-right: 4px solid #16a34a;
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin: 10px 0;
+    }
+    .why-box strong.why-title {
+      color: #166534;
+      display: block;
+      margin-bottom: 4px;
+      font-size: 13px;
+    }
+    .sec-box {
+      background: #fff7ed;
+      border: 1px solid #fdba74;
+      border-right: 4px solid #ea580c;
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin: 10px 0;
+    }
+    .sec-box strong.sec-title {
+      color: #9a3412;
+      display: block;
+      margin-bottom: 4px;
+      font-size: 13px;
+    }
+
+    /* Tables */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0 16px 0;
+      font-size: 12px;
+    }
+    th {
+      background: #0f172a;
+      color: #ffffff;
+      padding: 8px 10px;
+      text-align: right;
+      font-weight: 700;
+    }
+    td {
+      padding: 7px 10px;
+      border-bottom: 1px solid #cbd5e1;
+      vertical-align: top;
+    }
+    tr:nth-child(even) td {
+      background: #f8fafc;
+    }
+    .mono {
+      font-family: Consolas, 'Courier New', monospace;
+      direction: ltr;
+      unicode-bidi: embed;
+      font-weight: 600;
+      color: #0f172a;
+      background: #e2e8f0;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 11.5px;
+    }
+
+    /* Code blocks */
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-family: Consolas, 'Courier New', monospace;
+      font-size: 11px;
+      line-height: 1.45;
+      direction: ltr;
+      text-align: left;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow: hidden;
+      margin: 8px 0 12px 0;
+      border: 1px solid #334155;
+    }
+
+    /* Diagram Container */
+    .diagram-frame {
+      border: 2px solid #0284c7;
+      border-radius: 10px;
+      padding: 8px;
+      background: #ffffff;
+      text-align: center;
+      margin: 10px 0 14px 0;
+    }
+    .diagram-frame img {
+      width: 100%;
+      height: auto;
+      border-radius: 6px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin: 8px 0;
+    }
+    .card {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 11px 14px;
+    }
+    .card h4 {
+      color: #0f172a;
+      font-size: 13.5px;
+      margin-bottom: 5px;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 4px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ===================================================================== -->
+  <!-- PAGE 1: COVER, LIVE INFRASTRUCTURE SUMMARY & ARCHITECTURE DIAGRAM     -->
+  <!-- ===================================================================== -->
+  <div class="hero-header">
+    <div class="hero-badge">AASTMT — Software Engineering for Cloud Applications</div>
+    <h1>التوثيق الشامل لعملية الـ Deployment والمعمارية السحابية على AWS</h1>
+    <h2>منصة عديلة (3adela Platform) — Real-Time Competitive Programming Battleground</h2>
+    <div class="meta-grid">
+      <div class="meta-item">
+        <strong>رابط الموقع الحي (HTTP &amp; HTTPS SSL):</strong>
+        <span>http://16.16.45.158<br/>https://16-16-45-158.sslip.io</span>
+      </div>
+      <div class="meta-item">
+        <strong>المنطقة السحابية (AWS Region):</strong>
+        <span>eu-north-1 (Europe - Stockholm)</span>
+      </div>
+      <div class="meta-item">
+        <strong>رقم حساب AWS (Account ID):</strong>
+        <span>549024266545 (IAM: deployer)</span>
+      </div>
+      <div class="meta-item">
+        <strong>معرف خادم EC2 (Instance ID):</strong>
+        <span>i-03a178e842ea1c16b (t3.micro)</span>
+      </div>
+      <div class="meta-item">
+        <strong>قاعدة بيانات RDS (MySQL 8.0.46):</strong>
+        <span>adela-mysql-db (Private Subnet)</span>
+      </div>
+      <div class="meta-item">
+        <strong>حاوية التخزين (Amazon S3 Bucket):</strong>
+        <span>3adela-assets-549024266545</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-title">1. الرسم المعماري المعتمد للنظام (Official AWS Architecture Diagram)</div>
+  <p>
+    يوضح الرسم المعماري التالي التصميم الفعلي المنفذ بنسبة 100% على سحابة AWS في منطقة <strong>Europe (Stockholm) — eu-north-1</strong>، وقد تم تصميمه بنفس الأسلوب المعماري القياسي المعتمد في المعامل (مرجع: <em>Student Registration Diagram AWS</em>)، مع توضيح مسار المستخدم (End User)، وحاوية <strong>Amazon S3</strong> لرفع وعرض صور البروفايل، وشبكة <strong>VPC</strong> المقسمة إلى <strong>Public Subnet</strong> و <strong>Private Database Subnet</strong>، وقواعد الـ <strong>Security Groups</strong>، وعنوان الـ <strong>Elastic IP</strong> الثابت:
+  </p>
+
+  <div class="diagram-frame">
+    <img src="../3adela_AWS_Architecture_Diagram.png" alt="3adela AWS Architecture Diagram" />
+  </div>
+
+  <div class="section-title">2. جدول الموارد السحابية الفعلية المنفذة على الحساب (Live AWS Resources Inventory)</div>
+  <table>
+    <thead>
+      <tr>
+        <th>الخدمة (AWS Service)</th>
+        <th>الاسم / المعرف الفعلي (Resource Name &amp; ID)</th>
+        <th>النطاق / الإعدادات (Configuration &amp; Scope)</th>
+        <th>الوظيفة وسبب الاستخدام (Purpose &amp; Justification)</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Amazon VPC</strong></td>
+        <td><span class="mono">3adela-vpc</span><br/><span class="mono">vpc-0bde98e084281727e</span></td>
+        <td>CIDR: <span class="mono">10.0.0.0/16</span><br/>DNS Hostnames &amp; Support: Enabled</td>
+        <td>إنشاء شبكة سحابية خاصة ومعزولة بالكامل للمشروع لتقسيم الخوادم إلى طبقات عامة وخاصة والتحكم الكامل في التوجيه والأمان.</td>
+      </tr>
+      <tr>
+        <td><strong>Internet Gateway</strong></td>
+        <td><span class="mono">3adela-igw</span><br/><span class="mono">igw-03600196fae134c54</span></td>
+        <td>Attached to <span class="mono">3adela-vpc</span></td>
+        <td>البوابة الرسمية التي تربط الـ Public Subnet بشبكة الإنترنت الخارجية لاستقبال طلبات المستخدمين.</td>
+      </tr>
+      <tr>
+        <td><strong>Public Subnets</strong></td>
+        <td><span class="mono">subnet-078b47bc45a6ad746</span> (1a)<br/><span class="mono">subnet-0cdf08559e1b173b7</span> (1b)</td>
+        <td>CIDR: <span class="mono">10.0.1.0/24</span> &amp; <span class="mono">10.0.2.0/24</span><br/>Route Table: <span class="mono">rtb-06212c1d2cc1f18d3</span></td>
+        <td>الشبكة الفرعية العامة المتصلة بالـ IGW عبر مسار <span class="mono">0.0.0.0/0</span>؛ تستضيف خادم الويب والتطبيق <strong>Amazon EC2</strong>.</td>
+      </tr>
+      <tr>
+        <td><strong>Private Subnets</strong></td>
+        <td><span class="mono">subnet-01612079af37494ca</span> (1a)<br/><span class="mono">subnet-06da39626b01e0256</span> (1b)</td>
+        <td>CIDR: <span class="mono">10.0.11.0/24</span> &amp; <span class="mono">10.0.12.0/24</span><br/>Route Table: <span class="mono">rtb-0a9ca6b37ca57a955</span></td>
+        <td>شبكتان خاصتان معزولتان تماماً عن الإنترنت (بدون أي مسار للـ IGW) في منطقتي توافر (1a, 1b) لاستضافة <strong>Amazon RDS</strong> بأمان تام.</td>
+      </tr>
+      <tr>
+        <td><strong>EC2 Security Group</strong></td>
+        <td><span class="mono">3adela-web-sg</span><br/><span class="mono">sg-0f91dd28d8cfbbd3e</span></td>
+        <td>Inbound: TCP <span class="mono">80, 443, 5000, 22</span><br/>Outbound: All traffic (<span class="mono">0.0.0.0/0</span>)</td>
+        <td>جدار الحماية الخاص بخادم EC2؛ يسمح بمرور HTTP/HTTPS لمتصفح المستخدم، وWebSockets/API، والـ SSH للإدارة عبر المفتاح المشفر.</td>
+      </tr>
+      <tr>
+        <td><strong>RDS Security Group</strong></td>
+        <td><span class="mono">3adela-rds-sg</span><br/><span class="mono">sg-091ea9611298c082a</span></td>
+        <td>Inbound: TCP <span class="mono">3306</span> ONLY from <span class="mono">sg-0f91dd28d8cfbbd3e</span></td>
+        <td>يمنع أي اتصال بقاعدة البيانات من الإنترنت أو من أي جهاز آخر؛ يقبل الاتصال فقط وحصرياً من خادم EC2 الحامل لـ <span class="mono">3adela-web-sg</span>.</td>
+      </tr>
+      <tr>
+        <td><strong>Amazon EC2</strong></td>
+        <td><span class="mono">3adela-web-server</span><br/><span class="mono">i-03a178e842ea1c16b</span></td>
+        <td>Ubuntu 24.04 LTS (<span class="mono">t3.micro</span>, 20GB gp3)<br/>Private IP: <span class="mono">10.0.1.114</span></td>
+        <td>خادم التطبيق الرئيسي؛ يعمل عليه <strong>Nginx</strong> (لتقديم واجهة React 18 وتوجيه الطلبات) و <strong>Node.js 20 + Express + Socket.io</strong> مداراً بـ <strong>PM2</strong>.</td>
+      </tr>
+      <tr>
+        <td><strong>Elastic IP (EIP)</strong></td>
+        <td><span class="mono">3adela-elastic-ip</span><br/><span class="mono">16.16.45.158</span> (<span class="mono">eipalloc-097a4c8185f255b68</span>)</td>
+        <td>Association ID:<br/><span class="mono">eipassoc-0da45079318c0c1f0</span></td>
+        <td>عنوان IPv4 عام ثابت (Static Public IP) مرتبط بخادم EC2 لضمان عدم تغير عنوان الموقع أبداً عند إعادة تشغيل السيرفر أو إيقافه.</td>
+      </tr>
+      <tr>
+        <td><strong>Amazon RDS (MySQL)</strong></td>
+        <td><span class="mono">adela-mysql-db</span><br/>MySQL Engine <span class="mono">8.0.46</span> (<span class="mono">db.t3.micro</span>)</td>
+        <td>Endpoint: <span class="mono">adela-mysql-db.cbu2g0qi0znp.eu-north-1.rds.amazonaws.com</span></td>
+        <td>خادم قاعدة البيانات العلائقية المدار؛ يحتوي على قاعدة بيانات <span class="mono">3adela_db</span> المكونة من 21 جدولاً ومعزول داخل الـ Private Subnets.</td>
+      </tr>
+      <tr>
+        <td><strong>Amazon S3</strong></td>
+        <td><span class="mono">3adela-assets-549024266545</span></td>
+        <td>Region: <span class="mono">eu-north-1</span><br/>Public Read Policy + CORS Enabled</td>
+        <td>تخزين صور البروفايل (Avatars) التي يرفعها اللاعبون من صفحة البروفايل عبر AWS SDK v3، وتقديمها مباشرة للمتصفح بروابط HTTPS سريعة.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- ===================================================================== -->
+  <!-- PAGE 2: HOW THE DIAGRAM WAS DESIGNED & NETWORKING + ELASTIC IP        -->
+  <!-- ===================================================================== -->
+
+
+  <div class="section-title">3. كيف صممنا الـ Architecture Diagram وما علاقته بالمرجع والتنفيذ الفعلي؟</div>
+  <p>
+    عند دراسة الرسم المعماري المرجعي (<em>Student Registration Diagram AWS.pdf</em>)، نلاحظ أنه يعتمد على منهجية بصرية واضحة جداً تجمع بين <strong>الهيكلية الشبكية (Network Topology)</strong> و <strong>التفاصيل البرمجية الداخلية (Internal File &amp; Database Mapping)</strong>. لذلك قمنا ببناء رسم معماري مطابق تماماً لهذا الأسلوب ومطابق بنسبة 100% لما تم تنفيذه فعلياً على الحساب:
+  </p>
+  <ul>
+    <li><strong>تمثيل مسار المستخدم (End User) على اليسار:</strong> يوضح اللاعب الذي يستخدم متصفح الويب للدخول إلى المنصة على العنوان الثابت <span class="mono">http://16.16.45.158</span>، وكيف يتفاعل مع كلٍّ من خادم EC2 (لتحميل واجهة React 18 وإرسال طلبات الـ API والـ WebSockets) وحاوية S3 (لعرض صور البروفايل).</li>
+    <li><strong>تمثيل حاوية Amazon S3 بشكل مفصل:</strong> بدلاً من وضع أيقونة S3 صامتة، يوضح الصندوق اسم الحاوية الفعلي (<span class="mono">3adela-assets-549024266545</span>)، ومسار تخزين الصور (<span class="mono">avatars/{timestamp}_{filename}</span>)، وآلية الرفع عبر <span class="mono">AWS SDK v3 (PutObjectCommand)</span>، وإعدادات الـ Bucket Policy والـ CORS.</li>
+    <li><strong>توضيح حدود الـ Region والـ VPC والـ Subnets بالألوان القياسية:</strong> إطار متقطع أزرق للمنطقة (<span class="mono">eu-north-1</span>)، بداخله إطار أخضر متصل لشبكة الـ VPC (<span class="mono">10.0.0.0/16</span>)، ومقسم بالداخل إلى:
+      <ul>
+        <li><strong>Public Subnet (باللون الأخضر الفاتح):</strong> تحتوي على خادم EC2 المحاط بإطار أحمر يمثل الـ Security Group (<span class="mono">3adela-web-sg</span>)، وبداخله الصناديق الرمادية الثلاثة التي توضح مسارات الملفات الحقيقية على السيرفر: ملفات الواجهة المبنية (<span class="mono">/var/www/3adela/client/dist</span>)، كود السيرفر (<span class="mono">/var/www/3adela/server/src/index.js</span>)، وملف الإعدادات السري (<span class="mono">/var/www/3adela/server/.env</span>) المحفوظ خارج مسار الويب العام!</li>
+        <li><strong>Private Database Subnet (باللون الأزرق الفاتح):</strong> تحتوي على قاعدة بيانات RDS المحاطة بإطار أحمر يمثل الـ Security Group (<span class="mono">3adela-rds-sg</span>)، وبداخلها صندوق يوضح اسم قاعدة البيانات (<span class="mono">3adela_db</span>) والجداول الـ 21، وحقيقة أنها معزولة تماماً عن الإنترنت (<span class="mono">PubliclyAccessible: false</span>).</li>
+      </ul>
+    </li>
+  </ul>
+
+  <div class="section-title">4. الخطوة الأولى: بناء الشبكة السحابية والأمان (VPC, Subnets, Route Tables &amp; Security Groups)</div>
+
+  <div class="sub-title">أولاً: لماذا أنشأنا VPC مخصصة (Custom VPC) بدلاً من استخدام الـ Default VPC؟</div>
+  <p>
+    في الـ Default VPC التي تأتي افتراضياً مع أي حساب AWS، تكون جميع الـ Subnets عامة (Public) ومتصلة بـ Internet Gateway، مما يعرض قواعد البيانات لخطر الاختراق المباشر. لذلك أنشأنا شبكة <strong><span class="mono">3adela-vpc</span> (<span class="mono">10.0.0.0/16</span>)</strong> وفعلنا فيها خاصيتي <span class="mono">EnableDnsSupport</span> و <span class="mono">EnableDnsHostnames</span> حتى يتمكن خادم EC2 من ترجمة اسم النطاق الخاص بقاعدة بيانات RDS (<span class="mono">adela-mysql-db.cbu2g0qi0znp.eu-north-1.rds.amazonaws.com</span>) إلى عنوان الـ IP الداخلي الخاص بها داخل الشبكة.
+  </p>
+
+  <div class="sub-title">ثانياً: تقسيم الشبكة إلى Public Subnets و Private Subnets وجداول التوجيه (Route Tables)</div>
+  <div class="grid-2">
+    <div class="card">
+      <h4>1. الطبقة العامة (Public Tier — Web &amp; App)</h4>
+      <ul>
+        <li><strong>الشبكات الفرعية:</strong> <span class="mono">10.0.1.0/24</span> (في <span class="mono">eu-north-1a</span>) و <span class="mono">10.0.2.0/24</span> (في <span class="mono">eu-north-1b</span>).</li>
+        <li><strong>جدول التوجيه (<span class="mono">3adela-public-rt</span>):</strong> يحتوي على قاعدة توجه أي ترافيك خارجي (<span class="mono">0.0.0.0/0</span>) إلى بوابة الإنترنت <strong><span class="mono">3adela-igw</span></strong>.</li>
+        <li><strong>لماذا؟</strong> لكي يتمكن خادم الـ EC2 من استقبال طلبات اللاعبين عبر المتصفح، والتواصل مع Codeforces API للتحكيم اللحظي، ورفع الصور إلى Amazon S3.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>2. الطبقة الخاصة المعزولة (Private Tier — Database)</h4>
+      <ul>
+        <li><strong>الشبكات الفرعية:</strong> <span class="mono">10.0.11.0/24</span> (في <span class="mono">eu-north-1a</span>) و <span class="mono">10.0.12.0/24</span> (في <span class="mono">eu-north-1b</span>).</li>
+        <li><strong>جدول التوجيه (<span class="mono">3adela-private-rt</span>):</strong> يحتوي <strong>فقط</strong> على المسار المحلي الداخلي (<span class="mono">10.0.0.0/16 → local</span>) ولا يوجد به أي اتصال بالـ Internet Gateway.</li>
+        <li><strong>لماذا شبكتان في 2 AZs؟</strong> لأن خدمة Amazon RDS تشترط وجود <span class="mono">DBSubnetGroup</span> يغطي منطقتي توافر (Availability Zones) على الأقل لضمان الاعتمادية العالية (High Availability).</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="sec-box">
+    <strong class="sec-title">🔒 كيف ضمنا أمان قاعدة البيانات عبر ربط الـ Security Groups ببعضها (Security Group Chaining)؟</strong>
+    <p>
+      بدلاً من فتح بورت MySQL (<span class="mono">3306</span>) لعنوان IP عام أو لشبكة مفتوحة، قمنا بضبط الـ Inbound Rule الخاصة بـ <strong><span class="mono">3adela-rds-sg</span> (<span class="mono">sg-091ea9611298c082a</span>)</strong> لتسمح ببورت <span class="mono">3306</span> <strong>فقط وحصرياً</strong> عندما يكون المصدر هو معرف الـ Security Group الخاصة بالـ EC2 (<strong><span class="mono">SourceSecurityGroupId: sg-0f91dd28d8cfbbd3e</span></strong>). هذا يعني أنه حتى لو عرف أي شخص رابط الـ RDS وكلمة المرور، يستحيل عليه الاتصال بها من خارج خادم الـ EC2 الخاص بنا!
+    </p>
+  </div>
+
+  <div class="section-title">5. الخطوة الثانية: استخدام الـ Elastic IP (<span class="mono">16.16.45.158</span>) — شرحه ولماذا استخدمناه؟</div>
+  <p>
+    عند تشغيل أي خادم EC2 داخل Public Subnet، تمنحه أمازون عنوان IP عام مؤقت (Dynamic Public IPv4). المشكلة الكبرى في هذا العنوان المؤقت هي أنه <strong>يتغير تلقائياً في كل مرة يتم فيها إيقاف السيرفر وإعادة تشغيله (Stop / Start)</strong>! إذا تغير الـ IP، سيتوقف الموقع عن العمل على الرابط القديم، وستفشل اتصالات الـ Socket.io والـ API.
+  </p>
+  <div class="why-box">
+    <strong class="why-title">💡 الحل المعماري الذي نفذناه: حجز وربط Elastic IP (<span class="mono">eipalloc-097a4c8185f255b68</span>)</strong>
+    <ol>
+      <li>قمنا بحجز عنوان <strong>Elastic IP</strong> ثابت في حسابنا داخل منطقة <span class="mono">eu-north-1</span> عبر العملية <span class="mono">ec2:AllocateAddress</span>، فحصلنا على العنوان الدائم: <strong><span class="mono">16.16.45.158</span></strong>.</li>
+      <li>قمنا بربط هذا العنوان بخادم الـ EC2 (<span class="mono">i-03a178e842ea1c16b</span>) عبر العملية <span class="mono">ec2:AssociateAddress</span> بمعرف ربط <span class="mono">eipassoc-0da45079318c0c1f0</span>.</li>
+      <li><strong>الفائدة العملية:</strong> أصبح عنوان المنصة <strong><span class="mono">http://16.16.45.158</span></strong> ثابتاً للأبد؛ حتى لو قمنا بإعادة تشغيل خادم EC2 أو حتى استبداله بخادم جديد في المستقبل، يمكننا نقل نفس الـ Elastic IP إليه في ثانية واحدة دون أي انقطاع في الخدمة (Zero DNS Propagation Delay).</li>
+    </ol>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- PAGE 3: EC2 SETUP, NODE.JS, DEPENDENCIES, NGINX, PM2 & RDS CONNECTION -->
+  <!-- ===================================================================== -->
+
+
+  <div class="section-title">6. الخطوة الثالثة: تجهيز خادم EC2 وتثبيت Node.js والـ Dependencies وإعداد Nginx و PM2</div>
+
+  <div class="sub-title">1. مواصفات الخادم والصلاحيات (EC2 Instance &amp; IAM Role)</div>
+  <p>
+    أطلقنا خادم <strong><span class="mono">3adela-web-server</span> (<span class="mono">i-03a178e842ea1c16b</span>)</strong> بنظام تشغيل <strong>Ubuntu 24.04 LTS</strong> (<span class="mono">ami-084df9e6ad4622caf</span>) من فئة <span class="mono">t3.micro</span> مع قرص تخزين سحابي سريع <strong>20 GB gp3 EBS</strong>، وربطناه بملف تعريف الصلاحيات <strong><span class="mono">3adela-ec2-instance-profile</span></strong> (المرتبط بالدور <span class="mono">3adela-ec2-app-role</span> الذي يمنح الخادم صلاحية التعامل مع Amazon S3).
+  </p>
+
+  <div class="sub-title">2. كيف جهزنا بيئة Node.js وثبتنا الحزم والـ Dependencies؟</div>
+  <p>
+    تواصلنا مع السيرفر عبر بروتوكول SSH باستخدام المفتاح المشفر <span class="mono">3adela-key.pem</span>، ونفذنا خطوات التجهيز التالية بالترتيب:
+  </p>
+  <ol>
+    <li><strong>تثبيت حزم النظام الأساسية:</strong> قمنا بتحديث مستودعات Ubuntu وتثبيت <span class="mono">nginx</span> (خادم الويب والـ Reverse Proxy)، و <span class="mono">mysql-client</span> (للاتصال بخادم RDS ورفع الجداول)، و <span class="mono">curl</span>.</li>
+    <li><strong>تثبيت Node.js 20 LTS ومدير العمليات PM2:</strong> أضفنا المستودع الرسمي لـ NodeSource وثبتنا <span class="mono">nodejs</span> (الإصدار 20.20.2 LTS)، ثم ثبتنا حزمة <strong><span class="mono">pm2</span></strong> عالمياً (<span class="mono">npm install -g pm2</span>).</li>
+    <li><strong>نقل الكود وتثبيت الـ Dependencies:</strong> قمنا ببناء واجهة React 18 محلياً عبر <span class="mono">vite build</span> لإنتاج مجلد <span class="mono">client/dist</span> المضغوط، ثم رفعنا حزمة المشروع إلى المسار <span class="mono">/var/www/3adela</span>، وداخل مجلد <span class="mono">/var/www/3adela/server</span> نفذنا الأمر <span class="mono">npm install --omit=dev</span> لتثبيت كافة مكتبات الإنتاج:
+      <ul>
+        <li><span class="mono">express</span> &amp; <span class="mono">cors</span>: لبناء الـ RESTful API.</li>
+        <li><span class="mono">socket.io</span>: للاتصال اللحظي ثنائي الاتجاه في غرف المبارزات 1v1 ومبارزات الفرق وتحديث شجرة البطولات.</li>
+        <li><span class="mono">mysql2</span>: للاتصال السريع بقاعدة بيانات Amazon RDS باستخدام Connection Pool والـ Promises.</li>
+        <li><span class="mono">@aws-sdk/client-s3</span> &amp; <span class="mono">multer</span>: لاستقبال صور البروفايل من المستخدم ورفعها مباشرة إلى حاوية Amazon S3.</li>
+        <li><span class="mono">jsonwebtoken</span> &amp; <span class="mono">bcryptjs</span>: لتشفير كلمات المرور وحماية الجلسات عبر JWT.</li>
+        <li><span class="mono">axios</span>: للتواصل مع Codeforces API وفحص حلول المتسابقين كل 1.5 ثانية.</li>
+      </ul>
+    </li>
+  </ol>
+
+  <div class="sub-title">3. لماذا استخدمنا Nginx كـ Reverse Proxy مع PM2 وشهادة SSL؟ وكيف ضبطنا الإعدادات؟</div>
+  <pre># /etc/nginx/sites-available/default
+server {
+    listen 80 default_server;
+    listen 443 ssl default_server; # تفعيل HTTPS المشفر على بورت 443
+
+    ssl_certificate /etc/letsencrypt/live/16-16-45-158.sslip.io/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/16-16-45-158.sslip.io/privkey.pem;
+
+    client_max_body_size 10M; # للسماح برفع صور البروفايل حتى 5MB دون خطأ 413
+
+    root /var/www/3adela/client/dist; # يقدم ملفات React الثابتة فقط!
+    index index.html;
+    server_name 16-16-45-158.sslip.io 16.16.45.158 _;
+
+    location / {
+        try_files $uri $uri/ /index.html; # دعم توجيه صفحات React Router (SPA)
+    }
+    location /api/ {
+        proxy_pass http://localhost:5000/api/; # توجيه طلبات الـ API داخلياً إلى Node.js
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+    location /socket.io/ {
+        proxy_pass http://localhost:5000/socket.io/; # تمرير اتصالات WebSockets الحية (WS &amp; WSS)
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}</pre>
+  <div class="why-box">
+    <strong class="why-title">🎯 لماذا اخترنا هذه الهيكلة (Nginx + PM2 + عزل ملف .env)؟</strong>
+    <ul>
+      <li><strong>عزل بيانات الاعتماد (Security Isolation):</strong> جذر موقع Nginx العام هو <span class="mono">/var/www/3adela/client/dist</span> فقط، بينما ملف <span class="mono">/var/www/3adela/server/.env</span> (الذي يحتوي على باسورد RDS ومفاتيح AWS) موجود في مجلد منفصل تماماً خارج الـ Web Root، مما يجعل الوصول إليه عبر المتصفح مستحيلاً (تماماً كما هو موضح في الـ Architecture Diagram).</li>
+      <li><strong>استمرارية الخدمة (High Availability عبر PM2):</strong> شغلنا الباك إند بالأمر <span class="mono">pm2 start src/index.js --name 3adela-backend</span> وفعلنا <span class="mono">pm2 startup systemd</span>؛ بحيث لو حدث أي خطأ برمجي أو أُعيد تشغيل سيرفر الـ EC2، يعود السيرفر للعمل تلقائياً في أجزاء من الثانية.</li>
+    </ul>
+  </div>
+
+  <div class="section-title">7. الخطوة الرابعة: رفع قاعدة البيانات على Amazon RDS وربطها بالـ Application</div>
+  <ol>
+    <li><strong>إنشاء خادم RDS MySQL:</strong> أنشأنا مثيل <strong><span class="mono">adela-mysql-db</span></strong> بمحرك <strong>MySQL 8.0.46</strong> وفئة <span class="mono">db.t3.micro</span> داخل مجموعة الشبكات الخاصة <span class="mono">adela-db-subnet-group</span> مع ضبط <span class="mono">PubliclyAccessible: false</span>.</li>
+    <li><strong>التحقق من الاتصال الداخلي ورفع الجداول (Schema Migration):</strong> من داخل خادم EC2، تحققنا من استجابة RDS عبر الشبكة الداخلية، ثم قمنا باستيراد ملف الهيكلة الكامل وتشغيل سكربتات المزامنة:
+      <pre>mysqladmin ping -h "adela-mysql-db.cbu2g0qi0znp.eu-north-1.rds.amazonaws.com" -u admin -p"AdelaSecurePass2026!"
+mysql -h "adela-mysql-db.cbu2g0qi0znp.eu-north-1.rds.amazonaws.com" -u admin -p"AdelaSecurePass2026!" &lt; /var/www/3adela/database/init_schema.sql
+node src/scripts/sync_schema.js</pre>
+    </li>
+    <li><strong>ربط الـ Application بقاعدة البيانات:</strong> يقرأ ملف <span class="mono">server/src/config/db.js</span> متغيرات البيئة (<span class="mono">DB_HOST</span>, <span class="mono">DB_USER</span>, <span class="mono">DB_PASSWORD</span>, <span class="mono">DB_NAME=3adela_db</span>) من ملف <span class="mono">.env</span> وينشئ <span class="mono">mysql.createPool({ connectionLimit: 10 })</span> لتنفيذ استعلامات المستخدمين، المبارزات، البطولات، والترتيب بكفاءة عالية.</li>
+  </ol>
+
+  <!-- ===================================================================== -->
+  <!-- PAGE 4: AMAZON S3 PROFILE IMAGE UPLOAD & VIVA Q&A CHEAT SHEET         -->
+  <!-- ===================================================================== -->
+
+
+  <div class="section-title">8. الخطوة الخامسة: استخدام Amazon S3 لرفع صور البروفايل وتعديل الكود البرمجي</div>
+  <p>
+    تنفيذاً لمتطلبات المشروع باستخدام خدمة <strong>Amazon S3</strong> بشكل فعلي داخل الموقع (وليس مجرد إنشاء Bucket فارغ)، قمنا بتخصيص حاوية <strong><span class="mono">3adela-assets-549024266545</span></strong> في منطقة <span class="mono">eu-north-1</span> لرفع وتخزين صور البروفايل الشخصية (Profile Avatars) الخاصة باللاعبين، وحدثنا كود الفرونت إند والباك إند لتنفيذ الدورة الكاملة:
+  </p>
+
+  <div class="sub-title">1. إعداد حاوية Amazon S3 والـ Bucket Policy والـ CORS</div>
+  <ul>
+    <li>قمنا بإلغاء حظر الوصول العام (<span class="mono">PublicAccessBlockConfiguration: false</span>) على الحاوية <span class="mono">3adela-assets-549024266545</span>.</li>
+    <li>أضفنا <strong>Bucket Policy (<span class="mono">PublicReadGetObjectForAvatarsAndAssets</span>)</strong> تسمح بعملية <span class="mono">s3:GetObject</span> لأي متصفح ليتمكن من عرض الصور المرفوعة تحت المسار <span class="mono">arn:aws:s3:::3adela-assets-549024266545/*</span> مباشرة، بينما تظل عملية الرفع (<span class="mono">s3:PutObject</span>) محمية ومقصورة فقط على السيرفر عبر بيانات اعتماد IAM.</li>
+  </ul>
+
+  <div class="sub-title">2. التعديلات البرمجية التي نفذناها في الكود (Backend &amp; Frontend Code Changes)</div>
+  <pre>// 1. Backend: server/src/config/s3.js — رفع الصورة إلى S3 وإرجاع الرابط العام الدقيق
+async function uploadAsset(fileBuffer, fileName, mimeType) {
+  const targetBucket = process.env.AWS_S3_BUCKET_NAME || '3adela-assets-549024266545';
+  const targetRegion = process.env.AWS_REGION || 'eu-north-1';
+  const safeFileName = (fileName || 'avatar.png').replace(/[^a-zA-Z0-9._-]/g, '_');
+  const timestamp = Date.now(); // توحيد الـ Timestamp لضمان تطابق اسم الملف المرفوع مع الرابط المخزن
+  const s3Key = `avatars/${timestamp}_${safeFileName}`;
+
+  const command = new PutObjectCommand({
+    Bucket: targetBucket,
+    Key: s3Key,
+    Body: fileBuffer,
+    ContentType: mimeType || 'image/png',
+  });
+  await s3Client.send(command);
+  return `https://${targetBucket}.s3.${targetRegion}.amazonaws.com/${s3Key}`;
+}</pre>
+  <ul>
+    <li><strong>في الباك إند (<span class="mono">server/src/controllers/userController.js</span> &amp; <span class="mono">userRoutes.js</span>):</strong> يستقبل المسار <span class="mono">POST /api/users/upload-avatar</span> ملف الصورة عبر <span class="mono">multer.memoryStorage()</span> (بحد أقصى 5MB)، ويرسله عبر <span class="mono">uploadAsset()</span> إلى Amazon S3، ثم يحدث حقل <span class="mono">avatar_url</span> في جدول <span class="mono">users</span> داخل قاعدة بيانات RDS، ويعيد كائن المستخدم المحدث مع وسم <span class="mono">storage: "Amazon S3"</span>.</li>
+    <li><strong>في الفرونت إند (<span class="mono">client/src/pages/ProfilePage.jsx</span>):</strong> أضفنا زر رفع مباشر على دائرة الصورة الشخصية بالإضافة إلى بطاقة مخصصة بعنوان <strong>"رفع صورة البروفايل على Amazon S3"</strong> تقوم بإرسال الملف كـ <span class="mono">FormData</span> إلى <span class="mono">/api/users/upload-avatar</span>، وتعرض شارة خضراء <span class="mono">S3 Hosted</span> فور تحول رابط الصورة إلى نطاق <span class="mono">amazonaws.com</span>.</li>
+    <li><strong>اختبار فعلي تم تنفيذه على السيرفر الحي:</strong> قمنا باختبار رفع صورة عبر <span class="mono">POST http://16.16.45.158/api/users/upload-avatar</span> وتم تخزينها فعلياً على الرابط الحي:<br/>
+      <span class="mono">https://3adela-assets-549024266545.s3.eu-north-1.amazonaws.com/avatars/1794451357460_auth-bg.png</span> (تستجيب بـ <span class="mono">HTTP 200 OK</span> مباشرة من خوادم AmazonS3).</li>
+  </ul>
+
+  <div class="section-title">9. الخطوة السادسة: تفعيل بروتوكول التشفير (HTTPS / SSL) لتشغيل الكاميرا والميكروفون (WebRTC Secure Context)</div>
+  <p>
+    تحتوي منصة عديلة على غرفة بث مرئي وصوتي مباشر (<strong>Duel Media Room — WebRTC P2P &amp; LiveKit</strong>) داخل ساحات المبارزات تتيح للمتنافسين فتح الكاميرا والميكروفون ومشاركة الشاشة. عند رفع الموقع على عنوان الـ IP العام غير المشفر (<span class="mono">http://16.16.45.158</span>)، واجهنا قيداً أمنياً صارماً من المتصفحات الحديثة.
+  </p>
+
+  <div class="sub-title">1. لماذا يرفض المتصفح تشغيل الكاميرا والمايك على روابط HTTP العادية؟</div>
+  <p>
+    طبقاً لمعايير أمان المتصفحات الحديثة (W3C Secure Contexts Specification في Chrome و Edge و Firefox)، يتم حجب واجهة البرمجة <span class="mono">navigator.mediaDevices.getUserMedia()</span> و <span class="mono">getDisplayMedia()</span> تماماً على أي اتصال غير مشفر (<span class="mono">HTTP</span>) خارج بيئة <span class="mono">localhost</span>، وتكون قيمة <span class="mono">navigator.mediaDevices</span> هي <span class="mono">undefined</span>، مما يؤدي لظهور الخطأ:
+    <span class="mono">TypeError: Cannot read properties of undefined (reading 'getUserMedia')</span>.
+  </p>
+
+  <div class="sub-title">2. كيف حللنا المشكلة هندسياً على AWS EC2 باستخدام Let's Encrypt و sslip.io؟</div>
+  <ol>
+    <li><strong>استخدام نطاق DNS قياسي مرتبط بالـ Elastic IP (<span class="mono">sslip.io</span>):</strong> بما أن هيئة <strong>Let's Encrypt</strong> العالمية لا تصدر شهادات SSL لعناوين IP الخام مباشرةً، استخدمنا النطاق القياسي <strong><span class="mono">16-16-45-158.sslip.io</span></strong> الذي يشير تلقائياً ومباشرةً إلى عنوان الـ Elastic IP الثابت الخاص بنا (<span class="mono">16.16.45.158</span>).</li>
+    <li><strong>إصدار شهادة SSL رسمية وموثوقة عبر Certbot:</strong> قمنا بتثبيت <span class="mono">certbot</span> و <span class="mono">python3-certbot-nginx</span> على خادم الـ EC2 وأصدرنا شهادة تشفير رسمية ومعتمدة من كافة المتصفحات بدون أي رسائل تحذير، مع تفعيل التجديد التلقائي (<span class="mono">certbot.timer</span>):
+      <pre>sudo apt-get install -y certbot python3-certbot-nginx
+sudo certbot certonly --webroot -w /var/www/3adela/client/dist -d 16-16-45-158.sslip.io --non-interactive --agree-tos</pre>
+    </li>
+    <li><strong>تفعيل منفذ 443 في Security Group و Nginx:</strong> تأكدنا من فتح منفذ <span class="mono">TCP 443 (HTTPS)</span> في <span class="mono">3adela-web-sg</span>، وربطنا ملفات الشهادة (<span class="mono">fullchain.pem</span> و <span class="mono">privkey.pem</span>) داخل إعدادات Nginx.</li>
+  </ol>
+
+  <div class="why-box">
+    <strong class="why-title">🚀 التحويل التلقائي الذكي ونقل جلسة المستخدم (Auto-HTTPS Upgrade &amp; Session Bridge)</strong>
+    <p>
+      حتى لو دخل اللاعب إلى المنصة عبر الرابط غير المشفر <span class="mono">http://16.16.45.158</span> وسجل دخوله ثم ضغط على زر <strong>الكاميرا</strong> أو <strong>الميكروفون</strong> أو <strong>مشاركة الشاشة</strong> داخل غرفة المبارزة، قمنا ببرمجة دالة <span class="mono">redirectToSecureOrigin()</span> في <span class="mono">DuelMediaRoom.jsx</span> و <span class="mono">App.jsx</span> لتقوم تلقائياً بـ:
+    </p>
+    <ul>
+      <li>التحقق من وجود <span class="mono">navigator.mediaDevices.getUserMedia</span> قبل الاستدعاء لمنع أي خطأ برمجي.</li>
+      <li>تشفير جلسة الدخول الحالية (<span class="mono">JWT Token</span> وبيانات المستخدم من <span class="mono">localStorage</span>) وتمريرها بأمان عبر <span class="mono">#auth_bridge</span> ثم تحويل المتصفح تلقائياً إلى الرابط المشفر <strong><span class="mono">https://16-16-45-158.sslip.io</span></strong>، ليظل اللاعب مسجلاً دخوله في نفس الغرفة وتعمل الكاميرا والمايك فوراً!</li>
+    </ul>
+  </div>
+
+  <div class="section-title">10. ملخص أهم الأسئلة المتوقعة في المناقشة الفردية (Individual Viva Q&amp;A Guide)</div>
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 32%;">سؤال المناقشة (Question)</th>
+        <th>الإجابة النموذجية المختصرة والوافية (Model Answer)</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>كيف يمر طلب المستخدم من المتصفح حتى يصل للداتابيز؟</strong></td>
+        <td>يكتب المستخدم عنوان الـ <strong>Elastic IP (<span class="mono">16.16.45.158</span>)</strong> أو الرابط المشفر <strong><span class="mono">https://16-16-45-158.sslip.io</span></strong> في المتصفح ← يدخل الطلب عبر الـ <strong>Internet Gateway (<span class="mono">3adela-igw</span>)</strong> ← يوجهه الـ <strong>Public Route Table</strong> إلى خادم <strong>EC2</strong> في الـ Public Subnet بعد السماح له من <strong><span class="mono">3adela-web-sg</span></strong> على بورت 80/443 ← يستقبله <strong>Nginx</strong> فيعرض واجهة React أو يحول طلبات <span class="mono">/api</span> إلى <strong>Node.js (بورت 5000)</strong> ← يتحدث Node.js مع <strong>RDS MySQL</strong> في الـ Private Subnet عبر بورت <span class="mono">3306</span> المسموح به حصرياً في <strong><span class="mono">3adela-rds-sg</span></strong>.</td>
+      </tr>
+      <tr>
+        <td><strong>لماذا وضعنا الـ RDS في Private Subnet وليس Public؟</strong></td>
+        <td>لحماية بيانات المستخدمين والمباريات من أي محاولة اختراق خارجية؛ فالـ Private Subnet ليس لها أي مسار للـ Internet Gateway، والـ RDS مضبوطة بـ <span class="mono">PubliclyAccessible: false</span>، والـ Security Group الخاصة بها تقبل بورت 3306 فقط من الـ Security Group الخاصة بالـ EC2.</td>
+      </tr>
+      <tr>
+        <td><strong>ما فائدة الـ Elastic IP الذي استخدمتموه؟</strong></td>
+        <td>الـ Public IP العادي يتغير إذا تم عمل Stop ثم Start للـ EC2، مما يفسد رابط الموقع. أما الـ <strong>Elastic IP (<span class="mono">16.16.45.158</span>)</strong> فهو عنوان IPv4 ثابت محجوز لحسابنا ومربوط بالـ EC2 لا يتغير أبداً مهما أعدنا تشغيل الخادم.</td>
+      </tr>
+      <tr>
+        <td><strong>لماذا استخدمتم Amazon S3 لصور البروفايل بدلاً من تخزينها على قرص الـ EC2؟</strong></td>
+        <td>1) لتخفيف الحمل والمساحة عن قرص الـ EC2 (Stateless App Server)، 2) لأن S3 يوفر متانة عالية جداً (99.999999999% Durability) وتوسعاً غير محدود، 3) لأن المتصفح يحمل الصور مباشرة من رابط S3 السحابي عبر HTTPS بسرعة عالية.</td>
+      </tr>
+      <tr>
+        <td><strong>كيف حللتم مشكلة عمل الكاميرا والميكروفون (WebRTC) على السيرفر المرفوع؟</strong></td>
+        <td>المتصفحات تمنع <span class="mono">getUserMedia</span> على روابط <span class="mono">HTTP</span> غير المشفرة؛ لذلك ربطنا الـ Elastic IP بالنطاق <span class="mono">16-16-45-158.sslip.io</span> وأصدرنا شهادة <strong>Let's Encrypt SSL</strong> رسمية عبر <span class="mono">Certbot</span> على بورت <span class="mono">443</span> في Nginx، وأضفنا تحويلاً تلقائياً يحول المستخدم من HTTP إلى HTTPS مع نقل جلسة تسجيل الدخول تلقائياً.</td>
+      </tr>
+    </tbody>
+  </table>
+
+</body>
+</html>

@@ -96,11 +96,11 @@ export default function AuthForm({ mode }) {
 
         {/* Brand panel */}
         <aside className="hidden lg:block">
-          <div className="auth-side-item flex items-center gap-3 mb-8">
-            <div className="w-11 h-11 rounded-lg bg-slate-900 border border-cyan-500/40 shadow-[0_0_15px_rgba(6,182,212,0.35)] flex items-center justify-center">
-              <span className="text-xl font-black italic text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-sky-300 to-blue-500">3</span>
+          <div className="auth-side-item flex items-center gap-3.5 mb-8">
+            <div className="w-12 h-12 rounded-xl bg-slate-900/90 border border-cyan-500/40 shadow-[0_0_15px_rgba(6,182,212,0.35)] flex items-center justify-center p-1.5">
+              <img src="/3 logo.png" alt="3adela Icon" className="w-full h-full object-contain" />
             </div>
-            <span className="text-xl font-bold tracking-wider text-white">3adela</span>
+            <img src="/3adela logo.png" alt="3adela" className="h-7 w-auto object-contain" />
           </div>
 
           <h2 className="auth-side-item text-4xl xl:text-5xl font-extrabold tracking-tight text-white leading-tight">
@@ -125,9 +125,17 @@ export default function AuthForm({ mode }) {
         {/* Login / Signup Box */}
         <div className="flex justify-center lg:justify-end">
           <div className="login-box">
-            <Link to="/" className="auth-stagger inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-cyan-300 transition-colors mb-5">
-              <ArrowLeft className="w-3.5 h-3.5" /> Back to home
-            </Link>
+            <div className="flex items-center justify-between mb-5">
+              <Link to="/" className="auth-stagger inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-cyan-300 transition-colors">
+                <ArrowLeft className="w-3.5 h-3.5" /> Back to home
+              </Link>
+              <div className="auth-stagger flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg bg-slate-900/90 border border-cyan-500/40 shadow-[0_0_12px_rgba(6,182,212,0.3)] flex items-center justify-center p-1">
+                  <img src="/3 logo.png" alt="3adela Icon" className="w-full h-full object-contain" />
+                </div>
+                <img src="/3adela logo.png" alt="3adela" className="h-4 w-auto object-contain" />
+              </div>
+            </div>
 
             <p className="login-box__title auth-stagger">
               {isLogin ? 'Login' : 'Sign Up'}

@@ -715,25 +715,38 @@ export default function HomeStatsPage({ user, onOpenAuth, onGoToDuels, onGoToTou
                     key={d.id}
                     className="p-2.5 rounded-xl bg-[#06080d]/75 border border-white/5 flex items-center justify-between gap-2 text-xs"
                   >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold border ${
-                            isWin
-                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35'
-                              : isDraw
-                              ? 'bg-sky-500/15 text-sky-300 border-sky-400/35'
-                              : 'bg-red-500/15 text-red-300 border-red-400/35'
-                          }`}
-                        >
-                          {isWin ? 'WIN' : isDraw ? 'DRAW' : 'LOSS'}
-                        </span>
-                        <span className="font-bold text-white truncate">
-                          ضد {d.opponent_display_name}
-                        </span>
+                    <div className="min-w-0 flex items-center gap-2.5">
+                      <div className="w-7 h-7 rounded-full bg-slate-800 border border-white/15 flex items-center justify-center font-mono font-bold text-[10px] text-cyan-300 relative overflow-hidden shrink-0">
+                        {d.opponent_avatar_url && !String(d.opponent_avatar_url).includes('default_warrior.png') && (
+                          <img
+                            src={d.opponent_avatar_url}
+                            alt={d.opponent_display_name || 'Opponent'}
+                            className="w-full h-full rounded-full object-cover absolute inset-0 z-10"
+                            onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                          />
+                        )}
+                        <span>{(d.opponent_display_name || 'O').slice(0, 2).toUpperCase()}</span>
                       </div>
-                      <div className="text-[10px] text-slate-400 font-mono truncate mt-1">
-                        {d.problem_name} ({d.problem_rating})
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold border ${
+                              isWin
+                                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35'
+                                : isDraw
+                                ? 'bg-sky-500/15 text-sky-300 border-sky-400/35'
+                                : 'bg-red-500/15 text-red-300 border-red-400/35'
+                            }`}
+                          >
+                            {isWin ? 'WIN' : isDraw ? 'DRAW' : 'LOSS'}
+                          </span>
+                          <span className="font-bold text-white truncate">
+                            ضد {d.opponent_display_name}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-slate-400 font-mono truncate mt-1">
+                          {d.problem_name} ({d.problem_rating})
+                        </div>
                       </div>
                     </div>
 
@@ -867,6 +880,17 @@ export default function HomeStatsPage({ user, onOpenAuth, onGoToDuels, onGoToTou
                   >
                     #{row.rank}
                   </span>
+                  <div className="w-7 h-7 rounded-full bg-slate-800 border border-cyan-400/40 flex items-center justify-center font-mono font-bold text-[10px] text-cyan-300 relative overflow-hidden shrink-0">
+                    {row.avatar_url && !String(row.avatar_url).includes('default_warrior.png') && (
+                      <img
+                        src={row.avatar_url}
+                        alt={row.display_name || 'Player'}
+                        className="w-full h-full rounded-full object-cover absolute inset-0 z-10"
+                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                      />
+                    )}
+                    <span>{(row.display_name || 'U').slice(0, 2).toUpperCase()}</span>
+                  </div>
                   <div className="truncate">
                     <span className="font-bold text-white">{row.display_name}</span>
                     {row.isMe && (
@@ -898,6 +922,17 @@ export default function HomeStatsPage({ user, onOpenAuth, onGoToDuels, onGoToTou
                     >
                       #{leaderboard.myRankRow.rank}
                     </span>
+                    <div className="w-7 h-7 rounded-full bg-slate-800 border border-cyan-400/50 flex items-center justify-center font-mono font-bold text-[10px] text-cyan-300 relative overflow-hidden shrink-0">
+                      {leaderboard.myRankRow.avatar_url && !String(leaderboard.myRankRow.avatar_url).includes('default_warrior.png') && (
+                        <img
+                          src={leaderboard.myRankRow.avatar_url}
+                          alt={leaderboard.myRankRow.display_name || 'You'}
+                          className="w-full h-full rounded-full object-cover absolute inset-0 z-10"
+                          onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                        />
+                      )}
+                      <span>{(leaderboard.myRankRow.display_name || 'U').slice(0, 2).toUpperCase()}</span>
+                    </div>
                     <span className="font-bold text-white">
                       {leaderboard.myRankRow.display_name} (أنت)
                     </span>

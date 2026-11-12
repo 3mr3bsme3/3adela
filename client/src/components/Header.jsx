@@ -1,26 +1,45 @@
 import React from 'react';
-import { Gamepad2, Bell, Sun, Moon, Globe, User } from 'lucide-react';
+import { Gamepad2, Bell, Sun, Moon, Globe, User, PanelRightOpen, PanelRightClose } from 'lucide-react';
 import { useThemeLang } from '../context/ThemeLangContext';
 
-export default function Header({ user, onQuickDuel, onGoToProfile }) {
+export default function Header({ user, onQuickDuel, onGoToProfile, isSidebarOpen, onToggleSidebar }) {
   const { theme, lang, toggleTheme, toggleLang, t, isAr, isLight } = useThemeLang();
 
   return (
-    <div className="flex flex-col sm:flex-row items-center justify-between gap-4 flex-1 w-full" dir={isAr ? 'rtl' : 'ltr'}>
-      <div className="text-center sm:text-start">
-        <div className="text-xs text-slate-400">{t('welcome')}</div>
-        <div className="flex items-center justify-center sm:justify-start gap-2">
-          <button
-            type="button"
-            onClick={onGoToProfile}
-            className="text-lg sm:text-xl font-bold font-gaming text-white tracking-wide hover:text-cyan-400 transition-colors cursor-pointer"
-            title={t('nav_profile')}
-          >
-            {user?.display_name || user?.username || t('guest')}
-          </button>
-          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40 font-mono">
-            {user?.cf_rank_title || 'Unrated'} • Elo {user?.duel_rating || 1200}
-          </span>
+    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4 flex-1 w-full" dir={isAr ? 'rtl' : 'ltr'}>
+      <div className="flex items-center justify-between sm:justify-start gap-3 w-full sm:w-auto">
+        {/* Mobile/Tablet Off-Canvas Drawer Trigger (< 1024px) */}
+        <button
+          type="button"
+          onClick={onToggleSidebar}
+          aria-expanded={Boolean(isSidebarOpen)}
+          aria-label={isSidebarOpen ? (isAr ? 'إغلاق القائمة الجانبية' : 'Close sidebar') : (isAr ? 'فتح القائمة الجانبية' : 'Open sidebar')}
+          title={isSidebarOpen ? (isAr ? 'إغلاق القائمة الجانبية' : 'Close sidebar') : (isAr ? 'فتح القائمة الجانبية' : 'Open sidebar')}
+          className="lg:hidden min-h-[44px] min-w-[44px] px-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/50 text-cyan-300 flex items-center gap-2 text-xs font-bold shadow-[0_0_15px_rgba(6,182,212,0.2)] transition-all cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+        >
+          {isSidebarOpen ? (
+            <PanelRightClose className="w-4 h-4 text-cyan-300 ltr:-scale-x-100" />
+          ) : (
+            <PanelRightOpen className="w-4 h-4 text-cyan-300 ltr:-scale-x-100" />
+          )}
+          <span>{isAr ? 'القائمة' : 'Menu'}</span>
+        </button>
+
+        <div className="text-end sm:text-start">
+          <div className="text-[11px] sm:text-xs text-slate-400">{t('welcome')}</div>
+          <div className="flex items-center justify-end sm:justify-start gap-2">
+            <button
+              type="button"
+              onClick={onGoToProfile}
+              className="text-base sm:text-xl font-bold font-gaming text-white tracking-wide hover:text-cyan-400 transition-colors cursor-pointer"
+              title={t('nav_profile')}
+            >
+              {user?.display_name || user?.username || t('guest')}
+            </button>
+            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40 font-mono">
+              {user?.cf_rank_title || 'Unrated'} • Elo {user?.duel_rating || 1200}
+            </span>
+          </div>
         </div>
       </div>
 

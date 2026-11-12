@@ -1,11 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import { User, ShieldCheck, ShieldAlert, Award, Star, Flame, Trophy, Globe, Edit3, Save, Check, RefreshCw, Sparkles, Mail, Tag, Calendar, AlertCircle } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { User, ShieldCheck, ShieldAlert, Award, Star, Flame, Trophy, Globe, Edit3, Save, Check, RefreshCw, Sparkles, Mail, Tag, Calendar, AlertCircle, Upload, Camera, Cloud } from 'lucide-react';
 import api from '../services/api';
 import CopyButton from '../components/CopyButton';
 import { useThemeLang } from '../context/ThemeLangContext';
 
 export default function ProfilePage({ user, onUserUpdated, onGoToSettings }) {
   const { lang, isAr } = useThemeLang();
+  const fileInputRef = useRef(null);
 
   const [formData, setFormData] = useState({
     displayName: user?.display_name || '',
@@ -15,6 +16,8 @@ export default function ProfilePage({ user, onUserUpdated, onGoToSettings }) {
   });
 
   const [saving, setSaving] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [uploadSuccessMsg, setUploadSuccessMsg] = useState(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
 
@@ -34,6 +37,57 @@ export default function ProfilePage({ user, onUserUpdated, onGoToSettings }) {
     setFormData(prev => ({ ...prev, [name]: value }));
     setSaveSuccess(false);
     setErrorMessage(null);
+  };
+
+  const handleAvatarFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setErrorMessage(isAr ? 'يرجى اختيار ملف صورة صالح (PNG, JPG, WEBP, GIF).' : 'Please select a valid image file.');
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setErrorMessage(isAr ? 'حجم الصورة يجب ألا يتجاوز 5 ميجابايت.' : 'Image size must not exceed 5MB.');
+      return;
+    }
+
+    setUploadingAvatar(true);
+    setErrorMessage(null);
+    setUploadSuccessMsg(null);
+
+    try {
+      const uploadData = new FormData();
+      uploadData.append('avatar', file);
+
+      const res = await api.post('/users/upload-avatar', uploadData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+
+      if (res.data?.avatarUrl) {
+        setFormData(prev => ({ ...prev, avatarUrl: res.data.avatarUrl }));
+        if (res.data.user) {
+          onUserUpdated?.(res.data.user);
+        } else {
+          onUserUpdated?.({ ...user, avatar_url: res.data.avatarUrl });
+        }
+        setUploadSuccessMsg(
+          isAr
+            ? 'تم تحديث الصورة الشخصية بنجاح!'
+            : 'Profile picture updated successfully!'
+        );
+        setTimeout(() => setUploadSuccessMsg(null), 5000);
+      }
+    } catch (err) {
+      setErrorMessage(
+        err.response?.data?.message ||
+          (isAr ? 'فشل رفع الصورة الشخصية.' : 'Failed to upload image.')
+      );
+    } finally {
+      setUploadingAvatar(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
   };
 
   const handleSave = async (e) => {
@@ -79,7 +133,14 @@ export default function ProfilePage({ user, onUserUpdated, onGoToSettings }) {
           
           {/* Avatar Display */}
           <div className="relative group">
-            <div className="w-24 h-24 rounded-2xl bg-gradient-to-tr from-cyan-500/30 to-blue-600/30 border-2 border-cyan-400 p-1 flex items-center justify-center overflow-hidden shadow-[0_0_25px_rgba(6,182,212,0.3)]">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              onChange={handleAvatarFileUpload}
+              className="hidden"
+            />
+            <div className="w-24 h-24 rounded-2xl bg-gradient-to-tr from-cyan-500/30 to-blue-600/30 border-2 border-cyan-400 p-1 flex items-center justify-center overflow-hidden shadow-[0_0_25px_rgba(6,182,212,0.3)] relative">
               {formData.avatarUrl ? (
                 <img src={formData.avatarUrl} alt="Avatar" className="w-full h-full object-cover rounded-xl" />
               ) : (
@@ -87,6 +148,22 @@ export default function ProfilePage({ user, onUserUpdated, onGoToSettings }) {
                   {(user?.display_name || user?.username || 'U')[0].toUpperCase()}
                 </span>
               )}
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploadingAvatar}
+                title={isAr ? 'تغيير الصورة الشخصية' : 'Change profile picture'}
+                className="absolute inset-0 bg-slate-950/70 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-cyan-300 gap-1 cursor-pointer"
+              >
+                {uploadingAvatar ? (
+                  <RefreshCw className="w-5 h-5 animate-spin" />
+                ) : (
+                  <>
+                    <Camera className="w-5 h-5" />
+                    <span className="text-[9px] font-bold">{isAr ? 'تغيير' : 'Change'}</span>
+                  </>
+                )}
+              </button>
             </div>
             {user?.cf_verified && (
               <span className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-emerald-500 border-2 border-[#080b12] flex items-center justify-center text-white" title={isAr ? 'حساب موثق' : 'Verified'}>
@@ -210,6 +287,13 @@ export default function ProfilePage({ user, onUserUpdated, onGoToSettings }) {
           </div>
         )}
 
+        {uploadSuccessMsg && (
+          <div className="p-4 rounded-xl bg-cyan-500/10 border border-cyan-500/40 text-cyan-300 text-xs flex items-center gap-2 animate-fadeIn">
+            <Cloud className="w-4 h-4 shrink-0 text-cyan-400" />
+            <span>{uploadSuccessMsg}</span>
+          </div>
+        )}
+
         {saveSuccess && (
           <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/40 text-emerald-400 text-xs flex items-center gap-2 animate-fadeIn">
             <Check className="w-4 h-4 shrink-0" />
@@ -269,25 +353,27 @@ export default function ProfilePage({ user, onUserUpdated, onGoToSettings }) {
             </div>
           </div>
 
-          {/* Avatar URL & Pre-made */}
-          <div className="sm:col-span-2 space-y-3">
-            <label className="text-xs font-bold text-slate-300 block">
-              {isAr ? 'رابط الصورة الشخصية (Avatar Image URL)' : 'Avatar Image URL'}
-            </label>
-            <input
-              type="url"
-              name="avatarUrl"
-              value={formData.avatarUrl}
-              onChange={handleChange}
-              placeholder="https://example.com/my-avatar.png"
-              className="w-full px-4 py-3 rounded-xl bg-slate-800/80 border border-slate-700 focus:border-cyan-500 text-white text-sm outline-none transition-all font-mono"
-            />
-
+          {/* Profile Image Selection */}
+          <div className="sm:col-span-2 space-y-2">
             <div className="space-y-1.5 pt-1">
               <span className="text-[11px] text-slate-400">
-                {isAr ? 'أو اختر أحد الأفاتارات الجاهزة:' : 'Or pick one of these avatars:'}
+                {isAr ? 'الصورة الشخصية (اختر من جهازك أو من الأفاتارات الجاهزة):' : 'Profile Picture (upload from device or pick an avatar):'}
               </span>
               <div className="flex items-center gap-3 overflow-x-auto pb-1">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploadingAvatar}
+                  title={isAr ? 'اختيار صورة من جهازك' : 'Choose image from device'}
+                  className="h-12 px-3.5 rounded-xl border-2 border-dashed border-cyan-500/50 hover:border-cyan-400 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 text-xs font-bold transition-all flex items-center gap-2 flex-shrink-0 cursor-pointer disabled:opacity-50"
+                >
+                  {uploadingAvatar ? (
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Camera className="w-4 h-4" />
+                  )}
+                  <span>{isAr ? 'رفع صورة' : 'Upload'}</span>
+                </button>
                 {defaultAvatars.map((avUrl, i) => (
                   <button
                     key={i}

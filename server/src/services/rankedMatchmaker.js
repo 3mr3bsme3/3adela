@@ -30,6 +30,7 @@ class RankedMatchmaker {
       cfHandle: userInfo.cfHandle,
       rating: userInfo.rating || 1200,
       rankedPoints: userInfo.rankedPoints || 0,
+      avatarUrl: userInfo.avatarUrl || null,
       socket,
       readyAt: Date.now()
     };
@@ -194,7 +195,8 @@ class RankedMatchmaker {
           displayName: p2.displayName,
           cfHandle: p2.cfHandle,
           rating: p2.rating,
-          rankedPoints: p2.rankedPoints
+          rankedPoints: p2.rankedPoints,
+          avatarUrl: p2.avatarUrl || null
         },
         isPlayer1: true
       });
@@ -210,7 +212,8 @@ class RankedMatchmaker {
           displayName: p1.displayName,
           cfHandle: p1.cfHandle,
           rating: p1.rating,
-          rankedPoints: p1.rankedPoints
+          rankedPoints: p1.rankedPoints,
+          avatarUrl: p1.avatarUrl || null
         },
         isPlayer1: false
       });

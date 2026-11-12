@@ -1257,20 +1257,45 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
               </div>
               <div className="flex flex-wrap gap-2 pt-1">
                 {activeDuel.waitingPlayers && activeDuel.waitingPlayers.length > 0 ? (
-                  activeDuel.waitingPlayers.map(p => (
-                    <div key={p.id} className="px-3 py-1.5 rounded-xl bg-slate-900/90 border border-amber-400/30 text-xs flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
-                      <span className="font-bold text-white">{p.displayName}</span>
-                      <span className="text-[10px] text-slate-400 font-mono">CF: {p.cfHandle || 'Unverified'}</span>
-                      {!isSpectatorMode && p.id === user?.id && (
-                        <span className="text-[10px] text-amber-300 font-bold bg-amber-500/20 px-1.5 py-0.5 rounded">أنت</span>
-                      )}
-                    </div>
-                  ))
+                  activeDuel.waitingPlayers.map(p => {
+                    const wAvatar = (p.id === user?.id ? user?.avatar_url : null) || p.avatarUrl || null;
+                    return (
+                      <div key={p.id} className="px-3 py-1.5 rounded-xl bg-slate-900/90 border border-amber-400/30 text-xs flex items-center gap-2">
+                        <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+                        <div className="w-6 h-6 rounded-full bg-slate-800 border border-amber-400/40 flex items-center justify-center font-mono font-bold text-[10px] text-amber-300 relative overflow-hidden shrink-0">
+                          {wAvatar && !String(wAvatar).includes('default_warrior.png') && (
+                            <img
+                              src={wAvatar}
+                              alt={p.displayName || 'Player'}
+                              className="w-full h-full rounded-full object-cover absolute inset-0 z-10"
+                              onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                            />
+                          )}
+                          <span>{(p.displayName || 'U').slice(0, 2).toUpperCase()}</span>
+                        </div>
+                        <span className="font-bold text-white">{p.displayName}</span>
+                        <span className="text-[10px] text-slate-400 font-mono">CF: {p.cfHandle || 'Unverified'}</span>
+                        {!isSpectatorMode && p.id === user?.id && (
+                          <span className="text-[10px] text-amber-300 font-bold bg-amber-500/20 px-1.5 py-0.5 rounded">أنت</span>
+                        )}
+                      </div>
+                    );
+                  })
                 ) : (
                   !isSpectatorMode && myTeamIdx === -1 && (
                     <div className="px-3 py-1.5 rounded-xl bg-slate-900/90 border border-amber-400/30 text-xs flex items-center gap-2">
                       <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+                      <div className="w-6 h-6 rounded-full bg-slate-800 border border-amber-400/40 flex items-center justify-center font-mono font-bold text-[10px] text-amber-300 relative overflow-hidden shrink-0">
+                        {user?.avatar_url && !String(user.avatar_url).includes('default_warrior.png') && (
+                          <img
+                            src={user.avatar_url}
+                            alt={user?.display_name || user?.username || 'You'}
+                            className="w-full h-full rounded-full object-cover absolute inset-0 z-10"
+                            onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                          />
+                        )}
+                        <span>{(user?.display_name || user?.username || 'U').slice(0, 2).toUpperCase()}</span>
+                      </div>
                       <span className="font-bold text-white">{user?.display_name || user?.username} (أنت)</span>
                     </div>
                   )
@@ -1422,36 +1447,47 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
 
                     {/* Members List */}
                     <div className="space-y-2.5 mt-3">
-                      {filledSlots.map((m) => (
-                        <div
-                          key={m.id}
-                          className="flex items-center justify-between p-2.5 rounded-xl bg-slate-900/80 border border-white/10 text-xs"
-                        >
-                          <div className="flex items-center gap-2.5 truncate">
-                            <div className="w-7 h-7 rounded-full bg-slate-800 border border-cyan-400/40 flex items-center justify-center font-mono font-bold text-[10px] text-cyan-300 shrink-0">
-                              {m.displayName.slice(0, 2).toUpperCase()}
-                            </div>
-                            <div className="truncate">
-                              <div className="font-bold text-white truncate flex items-center gap-1.5">
-                                <span>{m.displayName}</span>
-                                {m.id === activeDuel.creator_id && (
-                                  <Crown className="w-3 h-3 text-amber-400 shrink-0" title="منشئ الغرفة" />
+                      {filledSlots.map((m) => {
+                        const memberAvatar = (m.id === user?.id ? user?.avatar_url : null) || m.avatarUrl || null;
+                        return (
+                          <div
+                            key={m.id}
+                            className="flex items-center justify-between p-2.5 rounded-xl bg-slate-900/80 border border-white/10 text-xs"
+                          >
+                            <div className="flex items-center gap-2.5 truncate">
+                              <div className="w-7 h-7 rounded-full bg-slate-800 border border-cyan-400/40 flex items-center justify-center font-mono font-bold text-[10px] text-cyan-300 shrink-0 relative overflow-hidden">
+                                {memberAvatar && !String(memberAvatar).includes('default_warrior.png') && (
+                                  <img
+                                    src={memberAvatar}
+                                    alt={m.displayName || 'Member'}
+                                    className="w-full h-full rounded-full object-cover absolute inset-0 z-10"
+                                    onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                                  />
                                 )}
+                                <span>{m.displayName.slice(0, 2).toUpperCase()}</span>
                               </div>
-                              <div className="text-[10px] font-mono text-slate-400">
-                                CF: {m.cfHandle || 'Unverified'} • {m.duelRating || 1200} Elo
+                              <div className="truncate">
+                                <div className="font-bold text-white truncate flex items-center gap-1.5">
+                                  <span>{m.displayName}</span>
+                                  {m.id === activeDuel.creator_id && (
+                                    <Crown className="w-3 h-3 text-amber-400 shrink-0" title="منشئ الغرفة" />
+                                  )}
+                                </div>
+                                <div className="text-[10px] font-mono text-slate-400">
+                                  CF: {m.cfHandle || 'Unverified'} • {m.duelRating || 1200} Elo
+                                </div>
                               </div>
                             </div>
-                          </div>
 
-                          {/* Member Ready Pill */}
-                          <div className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold shrink-0 ${
-                            m.isReady ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40' : 'bg-slate-800 text-slate-400 border border-white/10'
-                          }`}>
-                            {m.isReady ? 'READY' : 'WAITING'}
+                            {/* Member Ready Pill */}
+                            <div className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold shrink-0 ${
+                              m.isReady ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40' : 'bg-slate-800 text-slate-400 border border-white/10'
+                            }`}>
+                              {m.isReady ? 'READY' : 'WAITING'}
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
 
                       {/* Empty Slots */}
                       {Array.from({ length: emptySlots }).map((_, slotI) => (

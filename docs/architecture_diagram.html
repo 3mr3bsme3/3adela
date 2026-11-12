@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Professional AWS Architecture Diagram: 3adela Platform</title>
+  <style>
+    @page {
+      size: 1920px 1080px;
+      margin: 0;
+    }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    html, body {
+      width: 1920px;
+      height: 1080px;
+      background: #ffffff;
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+      overflow: hidden;
+    }
+    svg {
+      width: 1920px;
+      height: 1080px;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+<svg viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <filter id="cardShadow" x="-5%" y="-5%" width="110%" height="110%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+    <marker id="arrowDark" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#1e293b"/>
+    </marker>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#2e7d32"/>
+    </marker>
+    <marker id="arrowOrange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#d97706"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#1d4ed8"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1920" height="1080" fill="#ffffff"/>
+
+  <!-- MAIN TITLE -->
+  <text x="960" y="44" text-anchor="middle" font-size="32" font-weight="800" fill="#111827">
+    Professional AWS Architecture Diagram:
+  </text>
+  <text x="960" y="82" text-anchor="middle" font-size="28" font-weight="700" fill="#1f2937">
+    3adela Competitive Programming Platform (Real-Time Duels &amp; Tournaments)
+  </text>
+
+  <!-- ===================================================================== -->
+  <!-- 1. END USER BOX (Left: x=16..204, y=200..640) -->
+  <!-- ===================================================================== -->
+  <g transform="translate(16, 200)">
+    <rect x="0" y="0" width="188" height="440" fill="#fafafa" stroke="#9ca3af" stroke-width="2" stroke-dasharray="6,5" rx="4"/>
+    <text x="94" y="34" text-anchor="middle" font-size="20" font-weight="700" fill="#1f2937">End User</text>
+
+    <!-- User Icon -->
+    <g transform="translate(52, 78)">
+      <circle cx="42" cy="26" r="22" fill="none" stroke="#1f2937" stroke-width="3.5"/>
+      <path d="M8,88 C8,60 76,60 76,88 Z" fill="none" stroke="#1f2937" stroke-width="3.5" stroke-linejoin="round"/>
+    </g>
+    <text x="94" y="200" text-anchor="middle" font-size="16" font-weight="600" fill="#1f2937">Player / Student</text>
+    <text x="94" y="221" text-anchor="middle" font-size="15" fill="#374151">using web browser</text>
+
+    <!-- Browser Window Icon -->
+    <g transform="translate(34, 260)">
+      <rect x="0" y="0" width="120" height="82" rx="6" fill="#ffffff" stroke="#1f2937" stroke-width="2.5"/>
+      <line x1="0" y1="20" x2="120" y2="20" stroke="#1f2937" stroke-width="2"/>
+      <circle cx="12" cy="10" r="3" fill="#ef4444"/>
+      <circle cx="23" cy="10" r="3" fill="#f59e0b"/>
+      <circle cx="34" cy="10" r="3" fill="#10b981"/>
+      <rect x="10" y="30" width="38" height="40" fill="#e5e7eb" stroke="#6b7280" stroke-width="1.2"/>
+      <rect x="56" y="30" width="54" height="16" fill="#dbeafe" stroke="#3b82f6" stroke-width="1.2"/>
+      <rect x="56" y="54" width="54" height="16" fill="#dcfce7" stroke="#22c55e" stroke-width="1.2"/>
+    </g>
+    <text x="94" y="368" text-anchor="middle" font-size="15" font-weight="700" fill="#1f2937">Client Browser</text>
+    <text x="94" y="389" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0369a1" font-family="Consolas, monospace">http://16.16.45.158</text>
+    <text x="94" y="409" text-anchor="middle" font-size="12.5" fill="#4b5563">(React 18 + Socket.io)</text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- 2. AMAZON S3 BOX (x=264..600, y=200..640) -->
+  <!-- ===================================================================== -->
+  <g transform="translate(264, 200)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="336" height="440" fill="#f3f4f6" stroke="#374151" stroke-width="2.2" rx="3"/>
+    <!-- Top-left Official S3 Badge -->
+    <rect x="0" y="0" width="44" height="44" fill="#232f3e"/>
+    <path d="M11,14 C11,11 33,11 33,14 L30,33 C30,36 14,36 14,33 Z" fill="none" stroke="#ffffff" stroke-width="2"/>
+    <ellipse cx="22" cy="14" rx="11" ry="3.5" fill="#232f3e" stroke="#ffffff" stroke-width="2"/>
+    <path d="M33,19 C38,21 38,27 30,28" fill="none" stroke="#ffffff" stroke-width="1.8"/>
+
+    <text x="190" y="29" text-anchor="middle" font-size="18.5" font-weight="700" fill="#111827">Amazon S3 — Profile Storage</text>
+
+    <!-- Central Green S3 Bucket Official Icon -->
+    <g transform="translate(120, 58)">
+      <path d="M12,20 L88,20 L78,90 C78,98 22,98 22,90 Z" fill="#3f8624" stroke="#ffffff" stroke-width="2"/>
+      <ellipse cx="50" cy="20" rx="38" ry="11" fill="#6cae3e" stroke="#ffffff" stroke-width="2"/>
+      <ellipse cx="50" cy="20" rx="30" ry="7" fill="#2d6119"/>
+      <circle cx="50" cy="53" r="4" fill="#ffffff"/>
+      <path d="M50,53 C76,53 96,41 94,29" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+    </g>
+
+    <text x="170" y="184" text-anchor="middle" font-size="18" font-weight="700" fill="#111827">Amazon S3 Bucket</text>
+    <text x="170" y="206" text-anchor="middle" font-size="14.5" font-weight="700" fill="#15803d" font-family="Consolas, monospace">3adela-assets-549024266545</text>
+
+    <!-- Inner Box 1: S3 Object Path & SDK -->
+    <rect x="16" y="224" width="308" height="94" fill="#e5e7eb" stroke="#4b5563" stroke-width="1.6" rx="2"/>
+    <text x="170" y="248" text-anchor="middle" font-size="14.5" font-weight="700" fill="#111827" font-family="Consolas, monospace">avatars/{timestamp}_{filename}</text>
+    <text x="170" y="270" text-anchor="middle" font-size="13.5" fill="#1f2937">AWS SDK v3 (PutObjectCommand)</text>
+    <text x="170" y="291" text-anchor="middle" font-size="13" fill="#374151">POST /api/users/upload-avatar (Multer)</text>
+    <text x="170" y="309" text-anchor="middle" font-size="12.5" font-weight="600" fill="#047857">URL saved in RDS: users.avatar_url</text>
+
+    <!-- Inner Box 2: S3 Security & Policy -->
+    <rect x="16" y="332" width="308" height="88" fill="#e5e7eb" stroke="#4b5563" stroke-width="1.6" rx="2"/>
+    <text x="170" y="355" text-anchor="middle" font-size="14" font-weight="700" fill="#111827">Bucket Policy &amp; CORS Configuration</text>
+    <text x="170" y="377" text-anchor="middle" font-size="13" fill="#1f2937">PublicReadGetObject (s3:GetObject on /*)</text>
+    <text x="170" y="398" text-anchor="middle" font-size="12.5" fill="#374151">CORS: GET, PUT, POST, HEAD | eu-north-1</text>
+  </g>
+
+  <!-- Caption under S3 Box -->
+  <text x="428" y="668" text-anchor="middle" font-size="15" font-weight="600" fill="#111827">
+    ProfilePage.jsx allows players to upload a profile picture
+  </text>
+  <text x="428" y="690" text-anchor="middle" font-size="14.5" fill="#1f2937">
+    (PNG/JPG/WEBP up to 5MB) which is stored in Amazon S3
+  </text>
+  <text x="428" y="712" text-anchor="middle" font-size="14.5" fill="#1f2937">
+    and rendered directly in the user's browser via HTTPS.
+  </text>
+
+  <text x="428" y="750" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2937">
+    S3 Public Access Block disabled &amp; Bucket Policy
+  </text>
+  <text x="428" y="772" text-anchor="middle" font-size="14" fill="#374151">
+    configured for direct public read of avatar objects.
+  </text>
+
+  <!-- ===================================================================== -->
+  <!-- 3. AWS REGION CONTAINER: Europe (Stockholm) — eu-north-1 (x=760..1896) -->
+  <!-- ===================================================================== -->
+  <g transform="translate(760, 108)">
+    <rect x="0" y="0" width="1136" height="946" fill="#fcfdfe" stroke="#0284c7" stroke-width="2.5" stroke-dasharray="8,5" rx="4"/>
+
+    <!-- Top-left AWS Region Flag Icon -->
+    <rect x="0" y="0" width="44" height="44" fill="#007dbc"/>
+    <line x1="13" y1="8" x2="13" y2="36" stroke="#ffffff" stroke-width="2.5"/>
+    <path d="M13,9 L33,9 L28,16 L33,23 L13,23 Z" fill="none" stroke="#ffffff" stroke-width="2.2"/>
+
+    <text x="58" y="30" font-size="21" font-weight="700" fill="#1f2937">
+      Region: Europe (Stockholm) — eu-north-1
+    </text>
+    <text x="1116" y="30" text-anchor="end" font-size="15.5" font-weight="700" fill="#0369a1" font-family="Consolas, monospace">
+      AWS Account ID: 549024266545
+    </text>
+
+    <!-- =================================================================== -->
+    <!-- 4. VPC CONTAINER: 3adela-vpc — 10.0.0.0/16 -->
+    <!-- =================================================================== -->
+    <g transform="translate(32, 54)">
+      <rect x="0" y="0" width="1084" height="758" fill="#ffffff" stroke="#2e7d32" stroke-width="2.8" rx="3"/>
+
+      <!-- Top-left Official VPC Icon -->
+      <rect x="0" y="0" width="46" height="46" fill="#3f8624"/>
+      <path d="M12,29 C8,29 6,24 9,20 C9,14 16,11 21,14 C25,9 34,11 35,18 C39,19 40,25 36,29 Z" fill="none" stroke="#ffffff" stroke-width="2.2"/>
+      <rect x="19" y="24" width="8" height="7" fill="none" stroke="#ffffff" stroke-width="1.8"/>
+
+      <text x="58" y="30" font-size="20" font-weight="700" fill="#111827">
+        3adela-vpc — 10.0.0.0/16 <tspan font-size="15" font-family="Consolas, monospace" fill="#15803d">(vpc-0bde98e084281727e)</tspan>
+      </text>
+
+      <!-- Top-right Gateway & Elastic IP Badges on VPC Header -->
+      <g transform="translate(524, 8)">
+        <rect x="0" y="0" width="268" height="34" rx="5" fill="#ecfdf5" stroke="#16a34a" stroke-width="1.8"/>
+        <text x="134" y="22" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">
+          IGW: 3adela-igw (igw-03600196fae134c54)
+        </text>
+        <rect x="278" y="0" width="268" height="34" rx="5" fill="#fff7ed" stroke="#ea580c" stroke-width="1.8"/>
+        <text x="412" y="22" text-anchor="middle" font-size="13" font-weight="700" fill="#9a3412">
+          Elastic IP: 16.16.45.158 (Static IPv4)
+        </text>
+      </g>
+
+      <!-- ================================================================= -->
+      <!-- 5. PUBLIC SUBNET (Left inside VPC: x=22..514) -->
+      <!-- ================================================================= -->
+      <g transform="translate(22, 56)">
+        <rect x="0" y="0" width="492" height="678" fill="#e6f4ea" stroke="#86efac" stroke-width="1.8" rx="3"/>
+
+        <!-- Top-left Public Subnet Green Lock Icon -->
+        <rect x="0" y="0" width="44" height="44" fill="#3f8624"/>
+        <rect x="13" y="20" width="18" height="14" rx="2" fill="none" stroke="#ffffff" stroke-width="2"/>
+        <path d="M16,20 L16,14 C16,10 28,10 28,14" fill="none" stroke="#ffffff" stroke-width="2"/>
+        <circle cx="22" cy="27" r="2" fill="#ffffff"/>
+
+        <text x="54" y="23" font-size="18.5" font-weight="700" fill="#111827">
+          Public subnet <tspan font-size="14.5" font-weight="600" fill="#166534">— 10.0.1.0/24 (eu-north-1a)</tspan>
+        </text>
+        <text x="54" y="42" font-size="12.5" font-family="Consolas, monospace" fill="#15803d">
+          subnet-078b47bc45a6ad746 | Route: 0.0.0.0/0 → 3adela-igw
+        </text>
+
+        <!-- RED SECURITY GROUP BOX AROUND AMAZON EC2 -->
+        <g transform="translate(18, 56)">
+          <rect x="0" y="0" width="456" height="520" fill="#eef7f0" stroke="#dc2626" stroke-width="2.4" rx="2"/>
+
+          <!-- Top-left Official EC2 Icon -->
+          <rect x="0" y="0" width="46" height="46" fill="#ed7100"/>
+          <rect x="13" y="13" width="20" height="20" fill="none" stroke="#ffffff" stroke-width="2"/>
+          <line x1="17" y1="8" x2="17" y2="13" stroke="#ffffff" stroke-width="2"/>
+          <line x1="23" y1="8" x2="23" y2="13" stroke="#ffffff" stroke-width="2"/>
+          <line x1="29" y1="8" x2="29" y2="13" stroke="#ffffff" stroke-width="2"/>
+          <line x1="17" y1="33" x2="17" y2="38" stroke="#ffffff" stroke-width="2"/>
+          <line x1="23" y1="33" x2="23" y2="38" stroke="#ffffff" stroke-width="2"/>
+          <line x1="29" y1="33" x2="29" y2="38" stroke="#ffffff" stroke-width="2"/>
+
+          <text x="242" y="30" text-anchor="middle" font-size="19" font-weight="700" fill="#111827">
+            Amazon EC2 — Web &amp; App Server
+          </text>
+
+          <!-- Large Central Orange EC2 Icon -->
+          <g transform="translate(180, 52)">
+            <rect x="0" y="0" width="96" height="96" rx="4" fill="#ed7100"/>
+            <rect x="24" y="24" width="48" height="48" rx="3" fill="none" stroke="#ffffff" stroke-width="3"/>
+            <rect x="33" y="33" width="30" height="30" fill="none" stroke="#ffffff" stroke-width="2"/>
+            <line x1="30" y1="12" x2="30" y2="24" stroke="#ffffff" stroke-width="2.5"/>
+            <line x1="42" y1="12" x2="42" y2="24" stroke="#ffffff" stroke-width="2.5"/>
+            <line x1="54" y1="12" x2="54" y2="24" stroke="#ffffff" stroke-width="2.5"/>
+            <line x1="66" y1="12" x2="66" y2="24" stroke="#ffffff" stroke-width="2.5"/>
+            <line x1="30" y1="72" x2="30" y2="84" stroke="#ffffff" stroke-width="2.5"/>
+            <line x1="42" y1="72" x2="42" y2="84" stroke="#ffffff" stroke-width="2.5"/>
+            <line x1="54" y1="72" x2="54" y2="84" stroke="#ffffff" stroke-width="2.5"/>
+            <line x1="66" y1="72" x2="66" y2="84" stroke="#ffffff" stroke-width="2.5"/>
+            <line x1="12" y1="30" x2="24" y2="30" stroke="#ffffff" stroke-width="2.5"/>
+            <line x1="12" y1="42" x2="24" y2="42" stroke="#ffffff" stroke-width="2.5"/>
+            <line x1="12" y1="54" x2="24" y2="54" stroke="#ffffff" stroke-width="2.5"/>
+            <line x1="12" y1="66" x2="24" y2="66" stroke="#ffffff" stroke-width="2.5"/>
+            <line x1="72" y1="30" x2="84" y2="30" stroke="#ffffff" stroke-width="2.5"/>
+            <line x1="72" y1="42" x2="84" y2="42" stroke="#ffffff" stroke-width="2.5"/>
+            <line x1="72" y1="54" x2="84" y2="54" stroke="#ffffff" stroke-width="2.5"/>
+            <line x1="72" y1="66" x2="84" y2="66" stroke="#ffffff" stroke-width="2.5"/>
+          </g>
+
+          <text x="228" y="172" text-anchor="middle" font-size="17" font-weight="700" fill="#111827">
+            3adela-web-server (i-03a178e842ea1c16b)
+          </text>
+          <text x="228" y="193" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2937">
+            Ubuntu 24.04 LTS (t3.micro) • Nginx + Node.js 20 + PM2
+          </text>
+          <text x="228" y="213" text-anchor="middle" font-size="13.5" font-weight="700" fill="#c2410c" font-family="Consolas, monospace">
+            Elastic IP: 16.16.45.158 | Private IP: 10.0.1.114
+          </text>
+
+          <!-- File Box 1: Frontend Static Build served by Nginx -->
+          <rect x="18" y="232" width="420" height="78" fill="#e5e7eb" stroke="#4b5563" stroke-width="1.6" rx="2"/>
+          <text x="228" y="256" text-anchor="middle" font-size="15" font-weight="700" fill="#111827" font-family="Consolas, monospace">
+            /var/www/3adela/client/dist/index.html
+          </text>
+          <text x="228" y="278" text-anchor="middle" font-size="13.5" fill="#1f2937">
+            Nginx Reverse Proxy (:80) serving React 18 Vite SPA
+          </text>
+          <text x="228" y="298" text-anchor="middle" font-size="12.5" fill="#374151">
+            Proxies /api/* &amp; /socket.io/* → http://localhost:5000
+          </text>
+
+          <!-- File Box 2: Backend Node.js Express + Socket.io -->
+          <rect x="18" y="324" width="420" height="84" fill="#e5e7eb" stroke="#4b5563" stroke-width="1.6" rx="2"/>
+          <text x="228" y="348" text-anchor="middle" font-size="15" font-weight="700" fill="#111827" font-family="Consolas, monospace">
+            /var/www/3adela/server/src/index.js
+          </text>
+          <text x="228" y="370" text-anchor="middle" font-size="13.5" fill="#1f2937">
+            Express REST API + Socket.io Real-Time Duels + CF Watcher
+          </text>
+          <text x="228" y="391" text-anchor="middle" font-size="12.5" fill="#374151">
+            Managed by PM2 (3adela-backend) + IAM Role (3adela-ec2-app-role)
+          </text>
+
+          <!-- File Box 3: Environment Config outside Web Root -->
+          <rect x="18" y="422" width="420" height="80" fill="#e5e7eb" stroke="#4b5563" stroke-width="1.6" rx="2"/>
+          <text x="228" y="446" text-anchor="middle" font-size="15" font-weight="700" fill="#111827" font-family="Consolas, monospace">
+            /var/www/3adela/server/.env
+          </text>
+          <text x="228" y="468" text-anchor="middle" font-size="13.5" fill="#1f2937">
+            RDS MySQL &amp; AWS S3 credentials, stored outside web root
+          </text>
+          <text x="228" y="488" text-anchor="middle" font-size="12.5" fill="#374151">
+            Protected from direct HTTP access (Nginx root is client/dist)
+          </text>
+        </g>
+
+        <!-- EC2 Security Group Caption inside Public Subnet -->
+        <text x="246" y="602" text-anchor="middle" font-size="15" font-weight="700" fill="#111827">
+          EC2 Security Group: 3adela-web-sg (sg-0f91dd28d8cfbbd3e)
+        </text>
+        <text x="246" y="624" text-anchor="middle" font-size="14" fill="#1f2937">
+          HTTP port 80, HTTPS port 443 &amp; API port 5000 inbound;
+        </text>
+        <text x="246" y="645" text-anchor="middle" font-size="14" fill="#1f2937">
+          SSH port 22 secured with RSA Key Pair (3adela-key.pem)
+        </text>
+      </g>
+
+      <!-- ================================================================= -->
+      <!-- 6. PRIVATE DATABASE SUBNET (Right inside VPC: x=570..1062) -->
+      <!-- ================================================================= -->
+      <g transform="translate(570, 56)">
+        <rect x="0" y="0" width="492" height="678" fill="#e0f2fe" stroke="#7dd3fc" stroke-width="1.8" rx="3"/>
+
+        <!-- Top-left Private Subnet Blue Lock Icon -->
+        <rect x="0" y="0" width="44" height="44" fill="#007dbc"/>
+        <rect x="13" y="20" width="18" height="14" rx="2" fill="none" stroke="#ffffff" stroke-width="2"/>
+        <path d="M16,20 L16,14 C16,10 28,10 28,14" fill="none" stroke="#ffffff" stroke-width="2"/>
+        <circle cx="22" cy="27" r="2" fill="#ffffff"/>
+
+        <text x="54" y="23" font-size="18.5" font-weight="700" fill="#111827">
+          Private database subnet <tspan font-size="14" font-weight="600" fill="#0369a1">— 10.0.11.0/24 &amp; 10.0.12.0/24</tspan>
+        </text>
+        <text x="54" y="42" font-size="12.5" font-family="Consolas, monospace" fill="#0284c7">
+          adela-db-subnet-group | Private RT: rtb-0a9ca6b37ca57a955 (No IGW)
+        </text>
+
+        <!-- RED SECURITY GROUP BOX AROUND AMAZON RDS -->
+        <g transform="translate(18, 56)">
+          <rect x="0" y="0" width="456" height="520" fill="#e8f4fd" stroke="#dc2626" stroke-width="2.4" rx="2"/>
+
+          <!-- Top-left Official RDS Icon -->
+          <rect x="0" y="0" width="46" height="46" fill="#c9252d"/>
+          <ellipse cx="23" cy="14" rx="11" ry="4" fill="none" stroke="#ffffff" stroke-width="2"/>
+          <path d="M12,14 L12,32 C12,36 34,36 34,32 L34,14" fill="none" stroke="#ffffff" stroke-width="2"/>
+          <path d="M12,23 C12,27 34,27 34,23" fill="none" stroke="#ffffff" stroke-width="1.8"/>
+
+          <text x="242" y="30" text-anchor="middle" font-size="19" font-weight="700" fill="#111827">
+            Amazon RDS for MySQL — Database
+          </text>
+
+          <!-- Large Central Blue RDS Icon -->
+          <g transform="translate(180, 54)">
+            <rect x="0" y="0" width="96" height="96" rx="4" fill="#2e47ad"/>
+            <ellipse cx="48" cy="30" rx="20" ry="7" fill="none" stroke="#ffffff" stroke-width="2.5"/>
+            <path d="M28,30 L28,66 C28,72 68,72 68,66 L68,30" fill="none" stroke="#ffffff" stroke-width="2.5"/>
+            <path d="M28,42 C28,48 68,48 68,42" fill="none" stroke="#ffffff" stroke-width="2"/>
+            <path d="M28,54 C28,60 68,60 68,54" fill="none" stroke="#ffffff" stroke-width="2"/>
+            <path d="M12,12 L24,24 M12,12 L20,12 M12,12 L12,20" fill="none" stroke="#ffffff" stroke-width="2"/>
+            <path d="M84,12 L72,24 M84,12 L76,12 M84,12 L84,20" fill="none" stroke="#ffffff" stroke-width="2"/>
+            <path d="M12,84 L24,72 M12,84 L20,84 M12,84 L12,76" fill="none" stroke="#ffffff" stroke-width="2"/>
+            <path d="M84,84 L72,72 M84,84 L76,84 M84,84 L84,76" fill="none" stroke="#ffffff" stroke-width="2"/>
+          </g>
+
+          <text x="228" y="174" text-anchor="middle" font-size="18" font-weight="700" fill="#111827">
+            Amazon RDS for MySQL 8.0.46
+          </text>
+          <text x="228" y="195" text-anchor="middle" font-size="14.5" font-weight="600" fill="#1f2937">
+            Instance: adela-mysql-db (db.t3.micro • 20 GB gp2)
+          </text>
+          <text x="228" y="215" text-anchor="middle" font-size="12" font-weight="700" fill="#1d4ed8" font-family="Consolas, monospace">
+            adela-mysql-db.cbu2g0qi0znp.eu-north-1.rds.amazonaws.com
+          </text>
+
+          <!-- Inner Box 1: Database & Schema Details -->
+          <rect x="18" y="232" width="420" height="162" fill="#e5e7eb" stroke="#4b5563" stroke-width="1.6" rx="2"/>
+          <text x="32" y="258" font-size="15.5" font-weight="700" fill="#111827">
+            Database: <tspan font-family="Consolas, monospace" fill="#1e3a8a">3adela_db</tspan> (Port 3306)
+          </text>
+          <text x="32" y="283" font-size="14" font-weight="700" fill="#1f2937">
+            21 Relational Tables (init_schema.sql):
+          </text>
+          <text x="42" y="306" font-size="13" fill="#1f2937" font-family="Consolas, monospace">
+            • users, cf_verifications, rating_history
+          </text>
+          <text x="42" y="328" font-size="13" fill="#1f2937" font-family="Consolas, monospace">
+            • matches, submissions, duel_messages, ranked_duels
+          </text>
+          <text x="42" y="350" font-size="13" fill="#1f2937" font-family="Consolas, monospace">
+            • tournaments, tournament_rounds, tournament_matches
+          </text>
+          <text x="42" y="372" font-size="13" fill="#1f2937" font-family="Consolas, monospace">
+            • teams, team_duels, badges, daily_quests, avatar_items
+          </text>
+
+          <!-- Inner Box 2: Isolation & Security Configuration -->
+          <rect x="18" y="410" width="420" height="92" fill="#e5e7eb" stroke="#4b5563" stroke-width="1.6" rx="2"/>
+          <text x="228" y="436" text-anchor="middle" font-size="14.5" font-weight="700" fill="#111827">
+            Private Network Isolation
+          </text>
+          <text x="228" y="459" text-anchor="middle" font-size="13" fill="#1f2937">
+            PubliclyAccessible: false | Multi-AZ Subnet Group (1a &amp; 1b)
+          </text>
+          <text x="228" y="481" text-anchor="middle" font-size="13" fill="#374151">
+            Zero direct internet routes — reachable only inside 3adela-vpc
+          </text>
+        </g>
+
+        <!-- RDS Security Group Caption inside Private Subnet -->
+        <text x="246" y="602" text-anchor="middle" font-size="15" font-weight="700" fill="#111827">
+          RDS Security Group: 3adela-rds-sg (sg-091ea9611298c082a)
+        </text>
+        <text x="246" y="624" text-anchor="middle" font-size="14" fill="#1f2937">
+          MySQL port 3306 inbound strictly restricted to
+        </text>
+        <text x="246" y="645" text-anchor="middle" font-size="14" font-weight="600" fill="#1d4ed8">
+          SourceSecurityGroupId: 3adela-web-sg (EC2 Security Group)
+        </text>
+      </g>
+    </g>
+
+    <!-- =================================================================== -->
+    <!-- 7. BOTTOM ARCHITECTURE & SECURITY NOTES (Matching Reference PDF) -->
+    <!-- =================================================================== -->
+    <g transform="translate(36, 840)">
+      <text x="0" y="0" font-size="15.5" font-weight="600" fill="#111827">
+        • Database &amp; AWS credentials stored in <tspan font-family="Consolas, monospace">/var/www/3adela/server/.env</tspan> outside the Nginx web root (<tspan font-family="Consolas, monospace">/var/www/3adela/client/dist</tspan>)
+      </text>
+      <text x="0" y="26" font-size="15.5" font-weight="600" fill="#111827">
+        • Static Elastic IP (<tspan font-family="Consolas, monospace">16.16.45.158</tspan> — <tspan font-family="Consolas, monospace">eipalloc-097a4c8185f255b68</tspan>) permanently associated with EC2 so the public IP never changes on reboot
+      </text>
+      <text x="0" y="52" font-size="15.5" font-weight="600" fill="#111827">
+        • S3 Bucket (<tspan font-family="Consolas, monospace">3adela-assets-549024266545</tspan>) stores uploaded user profile avatars via AWS SDK v3 with public read policy &amp; CORS
+      </text>
+      <text x="0" y="78" font-size="15.5" font-weight="600" fill="#111827">
+        • RDS MySQL (<tspan font-family="Consolas, monospace">adela-mysql-db</tspan>) resides in isolated Private Subnets (<tspan font-family="Consolas, monospace">10.0.11.0/24</tspan> &amp; <tspan font-family="Consolas, monospace">10.0.12.0/24</tspan>); port 3306 accepts traffic ONLY from EC2
+      </text>
+    </g>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- 8. CONNECTION ARROWS & DATA FLOW LABELS (Zero Overlap!) -->
+  <!-- ===================================================================== -->
+
+  <!-- Arrow 1: Amazon S3 -> End User Browser (Load Profile Avatars) -->
+  <line x1="264" y1="335" x2="204" y2="335" stroke="#2e7d32" stroke-width="2.8" marker-end="url(#arrowGreen)"/>
+  <rect x="206" y="286" width="56" height="36" rx="4" fill="#ffffff" stroke="#86efac" stroke-width="1.2"/>
+  <text x="234" y="301" text-anchor="middle" font-size="10.5" font-weight="700" fill="#15803d">S3 GET</text>
+  <text x="234" y="315" text-anchor="middle" font-size="10" fill="#166534">Avatars</text>
+
+  <!-- Arrow 2: End User -> EC2 (Clean path above S3, then down corridor x=678, then right into EC2 at y=310) -->
+  <path d="M 110 200 L 110 148 L 678 148 L 678 310 L 832 310" fill="none" stroke="#1e293b" stroke-width="3" marker-end="url(#arrowDark)"/>
+  <rect x="195" y="122" width="445" height="44" rx="5" fill="#ffffff" stroke="#94a3b8" stroke-width="1.6"/>
+  <text x="417" y="141" text-anchor="middle" font-size="14" font-weight="700" fill="#111827">
+    HTTP :80 via Elastic IP (16.16.45.158) &amp; Internet Gateway (3adela-igw)
+  </text>
+  <text x="417" y="159" text-anchor="middle" font-size="12.5" fill="#374151">
+    Load React 18 SPA + REST API (/api/*) + Real-Time WebSockets (/socket.io/*)
+  </text>
+
+  <!-- Arrow 3: EC2 (Node.js Multer) -> Amazon S3 (Horizontal across corridor x=832 -> x=600 at y=470) -->
+  <line x1="832" y1="470" x2="600" y2="470" stroke="#d97706" stroke-width="3" marker-end="url(#arrowOrange)"/>
+  <rect x="608" y="395" width="144" height="62" rx="5" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="680" y="414" text-anchor="middle" font-size="12.5" font-weight="700" fill="#b45309">
+    AWS SDK v3 PutObject
+  </text>
+  <text x="680" y="431" text-anchor="middle" font-size="11.5" fill="#92400e">
+    POST /api/users/upload-avatar
+  </text>
+  <text x="680" y="448" text-anchor="middle" font-size="11" font-family="Consolas, monospace" fill="#78350f">
+    → avatars/{ts}_{file}
+  </text>
+
+  <!-- Arrow 4: EC2 (Backend Node.js) -> RDS MySQL (TCP Port 3306 across Subnet Gap x=1288 -> x=1380) -->
+  <line x1="1288" y1="455" x2="1380" y2="455" stroke="#1d4ed8" stroke-width="3.2" marker-end="url(#arrowBlue)"/>
+  <rect x="1272" y="368" width="124" height="74" rx="5" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="1334" y="386" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e3a8a">
+    MySQL Protocol
+  </text>
+  <text x="1334" y="403" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1d4ed8">
+    TCP Port 3306
+  </text>
+  <text x="1334" y="420" text-anchor="middle" font-size="10.5" fill="#1e40af">
+    SELECT / INSERT
+  </text>
+  <text x="1334" y="434" text-anchor="middle" font-size="10.5" fill="#1e3a8a">
+    Users &amp; Duels DB
+  </text>
+</svg>
+</body>
+</html>

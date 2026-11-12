@@ -465,7 +465,7 @@ io.on('connection', (socket) => {
     try {
       const pool = require('./config/db');
       const [rows] = await pool.query(
-        'SELECT id, username, display_name, cf_handle, duel_rating, ranked_points FROM users WHERE id = ?',
+        'SELECT id, username, display_name, cf_handle, duel_rating, ranked_points, avatar_url FROM users WHERE id = ?',
         [user.id]
       );
       if (rows.length === 0) return;
@@ -476,7 +476,8 @@ io.on('connection', (socket) => {
         displayName: dbUser.display_name || dbUser.username,
         cfHandle: dbUser.cf_handle,
         rating: dbUser.duel_rating || 1200,
-        rankedPoints: dbUser.ranked_points || 0
+        rankedPoints: dbUser.ranked_points || 0,
+        avatarUrl: dbUser.avatar_url || null
       };
 
       socket.emit('ranked_searching', {

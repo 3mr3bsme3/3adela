@@ -5,7 +5,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useGSAP } from '@gsap/react';
 import {
   Swords, ChevronRight, LogIn, UserPlus, ChevronsDown,
-  Users, Flame, Trophy, TrendingUp, Cpu, BarChart3, Crown
+  Users, Flame, Trophy, Cpu, BarChart3, Crown
 } from 'lucide-react';
 import initHeroEffects from '../landing/useHeroEffects';
 import '../landing/landing.css';
@@ -27,40 +27,128 @@ export default function Landing() {
 
   useGSAP(() => {
     const cleanupFx = initHeroEffects();
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const observers = [];
+    const fallbackTimers = [];
+
+    const revealSectionOnce = (triggerSelector, itemSelector, vars) => {
+      const container = root.current?.querySelector(triggerSelector);
+      const items = gsap.utils.toArray(itemSelector, root.current);
+      if (!items.length) return;
+
+      if (prefersReducedMotion || typeof IntersectionObserver === 'undefined' || !container) {
+        gsap.set(items, { opacity: 1, y: 0, clearProps: 'opacity,visibility,transform' });
+        return;
+      }
+
+      let hasRevealed = false;
+      const runReveal = () => {
+        if (hasRevealed) return;
+        hasRevealed = true;
+        gsap.fromTo(
+          items,
+          { opacity: 0, y: vars.y ?? 20 },
+          {
+            opacity: 1,
+            y: 0,
+            duration: vars.duration ?? 0.8,
+            stagger: vars.stagger ?? 0.1,
+            ease: 'power2.out',
+            overwrite: 'auto',
+            onComplete: () => gsap.set(items, { clearProps: 'opacity,visibility,transform' }),
+          }
+        );
+      };
+
+      const rect = container.getBoundingClientRect();
+      if (rect.top < window.innerHeight * 0.95) {
+        runReveal();
+        return;
+      }
+
+      gsap.set(items, { opacity: 0, y: vars.y ?? 20 });
+
+      const observer = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              runReveal();
+              observer.disconnect();
+            }
+          });
+        },
+        { threshold: 0.08, rootMargin: '0px 0px -40px 0px' }
+      );
+
+      observer.observe(container);
+      observers.push(observer);
+
+      // Safe fallback so content is never stuck at opacity 0 if observer fails
+      const timer = window.setTimeout(() => {
+        if (!hasRevealed) {
+          runReveal();
+          observer.disconnect();
+        }
+      }, 2500);
+      fallbackTimers.push(timer);
+    };
 
     // Gentle entrance animations
-    gsap.from('#heroContent > *', { opacity: 0, y: 18, duration: 0.9, stagger: 0.12, delay: 0.2, ease: 'power2.out' });
-    gsap.from('.stat-item', {
-      opacity: 0, y: 20, duration: 0.8, stagger: 0.1, ease: 'power2.out',
-      scrollTrigger: { trigger: '#stats', start: 'top 90%' }
-    });
-    gsap.from('.feature-card', {
-      opacity: 0, y: 24, duration: 0.8, stagger: 0.12, ease: 'power2.out',
-      scrollTrigger: { trigger: '#features', start: 'top 75%' }
-    });
+    if (!prefersReducedMotion) {
+      gsap.fromTo(
+        '#heroContent > *',
+        { opacity: 0, y: 18 },
+        {
+          opacity: 1,
+          y: 0,
+          duration: 0.9,
+          stagger: 0.12,
+          delay: 0.2,
+          ease: 'power2.out',
+          clearProps: 'opacity,visibility,transform',
+        }
+      );
+    }
+
+    revealSectionOnce('#stats', '.stat-item', { y: 20, duration: 0.8, stagger: 0.1 });
+    revealSectionOnce('#features', '.feature-card', { y: 24, duration: 0.8, stagger: 0.12 });
 
     // Subtle hover micro-interactions
     const hoverEls = gsap.utils.toArray('.hero-cta, .feature-card');
     const cleanups = hoverEls.map((el) => {
-      const over = () => gsap.to(el, { y: -3, duration: 0.3, ease: 'power2.out' });
-      const out = () => gsap.to(el, { y: 0, duration: 0.3, ease: 'power2.out' });
+      const over = () => {
+        if (!prefersReducedMotion) gsap.to(el, { y: -3, duration: 0.3, ease: 'power2.out' });
+      };
+      const out = () => {
+        if (!prefersReducedMotion) gsap.to(el, { y: 0, duration: 0.3, ease: 'power2.out' });
+      };
       el.addEventListener('mouseenter', over);
       el.addEventListener('mouseleave', out);
       return () => { el.removeEventListener('mouseenter', over); el.removeEventListener('mouseleave', out); };
     });
 
-    return () => { cleanups.forEach((c) => c()); cleanupFx(); };
+    return () => {
+      observers.forEach((obs) => obs.disconnect());
+      fallbackTimers.forEach((t) => window.clearTimeout(t));
+      cleanups.forEach((c) => c());
+      cleanupFx();
+    };
   }, { scope: root });
 
   return (
     <div ref={root} dir="ltr" className="landing-root selection:bg-cyan-500 selection:text-white antialiased min-h-screen flex flex-col font-sans">
 
-
-
       {/* HERO SECTION */}
       <main className="flex-grow">
-        <section id="hero" className="relative w-full min-h-[920px] lg:min-h-screen flex items-end justify-center pt-24 pb-16 overflow-hidden">
-          <div className="absolute inset-0 w-full h-full bg-no-repeat bg-cover bg-center will-change-transform" style={{ backgroundImage: "url('/BG.png')", imageRendering: 'crisp-edges' }} id="heroBgImage"></div>
+        <section id="hero" className="relative w-full min-h-[100svh] md:min-h-[920px] lg:min-h-screen flex items-center justify-center pt-24 pb-12 md:pb-16 overflow-hidden">
+          <div
+            id="heroBgImage"
+            className="absolute inset-0 w-full h-full bg-no-repeat bg-cover bg-top md:bg-center bg-[url('/BG_mobile.png')] md:bg-[url('/BG.png')] will-change-transform"
+          ></div>
 
           <div className="absolute inset-0 pointer-events-none bg-gradient-to-t from-[#06080d] via-transparent to-black/40"></div>
           <div className="absolute inset-0 pointer-events-none scanlines opacity-20"></div>
@@ -70,8 +158,30 @@ export default function Landing() {
 
           <canvas id="fx-canvas"></canvas>
 
-          <div id="heroContent" className="relative z-20 w-full max-w-4xl mx-auto px-4 text-center flex flex-col items-center justify-end pb-8">
-            <div id="liveBadge" className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-slate-950/85 border border-slate-800 shadow-[0_0_25px_rgba(0,229,255,0.2)] mb-4 backdrop-blur-md">
+          <div id="heroContent" className="relative z-20 w-full max-w-lg mx-auto px-4 text-center flex flex-col items-center justify-center mt-[44vh] sm:mt-[46vh] md:mt-[44vh] lg:mt-[42vh] mb-16 md:mb-24">
+            <p className="text-xs sm:text-sm md:text-base font-medium text-slate-200 tracking-wide max-w-sm sm:max-w-md mb-6 drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)] [text-wrap:balance] text-balance">
+              1v1 coding duels. Solve faster, win , climb to Legendary.
+            </p>
+
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 w-full">
+              <Link
+                to="/signup"
+                className="hero-cta group inline-flex items-center justify-center gap-2 w-full sm:w-auto px-6 py-3.5 rounded-xl font-black text-xs sm:text-sm tracking-wider uppercase text-slate-950 bg-gradient-to-r from-cyan-400 via-sky-300 to-blue-400 hover:from-cyan-300 shadow-[0_0_28px_rgba(0,229,255,0.35)] transition-all"
+              >
+                <span>Join the arena</span>
+                <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+              </Link>
+
+              <Link
+                to="/login"
+                className="hero-cta inline-flex items-center justify-center gap-2 w-full sm:w-auto px-6 py-3.5 rounded-xl font-bold text-xs sm:text-sm tracking-wider uppercase text-slate-200 border border-white/20 bg-slate-950/60 backdrop-blur-md hover:border-cyan-400/80 hover:text-cyan-300 hover:shadow-[0_0_22px_rgba(6,182,212,0.35)] transition-all"
+              >
+                <LogIn className="w-4 h-4 text-cyan-400" />
+                <span>Log in</span>
+              </Link>
+            </div>
+
+            <div id="liveBadge" className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-slate-950/85 border border-slate-800 shadow-[0_0_25px_rgba(0,229,255,0.2)] mt-6 backdrop-blur-md">
               <span className="flex h-2 w-2 relative">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
@@ -81,39 +191,7 @@ export default function Landing() {
               </span>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-stretch justify-center gap-4 w-full sm:w-auto">
-              <Link to="/login" className="hero-cta group glass-panel w-full sm:w-64 rounded-2xl p-5 text-left border border-slate-800/80 hover:border-cyan-500/60 transition-all">
-                <div className="flex items-center gap-3 mb-4">
-                  <span className="flex items-center justify-center w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400">
-                    <LogIn className="w-5 h-5" />
-                  </span>
-                  <div>
-                    <div className="text-[10px] font-mono uppercase tracking-widest text-slate-400">Already a member?</div>
-                    <div className="text-base font-bold text-white">Welcome back</div>
-                  </div>
-                </div>
-                <span className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl font-black text-xs tracking-wider uppercase text-slate-950 bg-gradient-to-r from-cyan-400 via-sky-300 to-blue-400 group-hover:from-cyan-300 transition-all">
-                  Log in <ChevronRight className="w-4 h-4" />
-                </span>
-              </Link>
-
-              <Link to="/signup" className="hero-cta group glass-panel w-full sm:w-64 rounded-2xl p-5 text-left border border-slate-800/80 hover:border-cyan-500/60 transition-all">
-                <div className="flex items-center gap-3 mb-4">
-                  <span className="flex items-center justify-center w-10 h-10 rounded-xl bg-slate-900 border border-slate-700 text-slate-200">
-                    <UserPlus className="w-5 h-5" />
-                  </span>
-                  <div>
-                    <div className="text-[10px] font-mono uppercase tracking-widest text-slate-400">New to 3adela?</div>
-                    <div className="text-base font-bold text-white">Join the arena</div>
-                  </div>
-                </div>
-                <span className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl font-bold text-xs tracking-wider uppercase text-slate-200 border border-slate-700 bg-slate-900/80 group-hover:text-white group-hover:border-slate-500 transition-all">
-                  Create account <ChevronRight className="w-4 h-4" />
-                </span>
-              </Link>
-            </div>
-
-            <a href="#stats" className="mt-8 text-slate-400 hover:text-cyan-400 flex flex-col items-center gap-1 transition-colors opacity-70 hover:opacity-100">
+            <a href="#stats" className="mt-6 text-slate-400 hover:text-cyan-400 flex flex-col items-center gap-1 transition-colors opacity-70 hover:opacity-100">
               <span className="text-[10px] uppercase font-mono tracking-widest text-slate-400">Scroll to Explore</span>
               <ChevronsDown className="w-4 h-4 animate-bounce" />
             </a>
@@ -123,7 +201,7 @@ export default function Landing() {
         {/* STATS */}
         <section id="stats" className="relative z-30 -mt-6 max-w-6xl mx-auto px-4">
           <div className="glass-panel rounded-2xl p-6 lg:p-8 border border-slate-800/90 shadow-[0_12px_40px_rgba(0,0,0,0.8)] backdrop-blur-2xl">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-6 lg:gap-8 divide-y md:divide-y-0 md:divide-x divide-slate-800/80">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8 divide-y md:divide-y-0 md:divide-x divide-slate-800/80">
               <div className="stat-item flex flex-col items-center text-center px-4 pt-3 md:pt-0">
                 <div className="w-12 h-12 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center mb-3">
                   <Users className="w-6 h-6 text-cyan-400" />
@@ -144,13 +222,6 @@ export default function Landing() {
                 </div>
                 <div className="text-3xl lg:text-4xl font-black text-white font-mono">Weekly</div>
                 <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 mt-1">Tournaments</div>
-              </div>
-              <div className="stat-item flex flex-col items-center text-center px-4 pt-3 md:pt-0">
-                <div className="w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center mb-3">
-                  <TrendingUp className="w-6 h-6 text-emerald-400" />
-                </div>
-                <div className="text-3xl lg:text-4xl font-black text-white font-mono">98.4%</div>
-                <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 mt-1">Real Growth</div>
               </div>
             </div>
           </div>

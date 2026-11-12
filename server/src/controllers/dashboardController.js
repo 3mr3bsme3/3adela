@@ -195,7 +195,9 @@ class DashboardController {
                   m.player1_rating_delta, m.player2_rating_delta,
                   m.start_time, m.end_time, m.created_at, m.updated_at,
                   COALESCE(u1.display_name, u1.username) AS p1_display,
-                  COALESCE(u2.display_name, u2.username) AS p2_display
+                  COALESCE(u2.display_name, u2.username) AS p2_display,
+                  u1.avatar_url AS p1_avatar,
+                  u2.avatar_url AS p2_avatar
            FROM matches m
            LEFT JOIN users u1 ON m.player1_id = u1.id
            LEFT JOIN users u2 ON m.player2_id = u2.id
@@ -488,6 +490,9 @@ class DashboardController {
             opponent_display_name: isP1
               ? (m.p2_display || 'منافس')
               : (m.p1_display || 'منافس'),
+            opponent_avatar_url: isP1
+              ? (m.p2_avatar || null)
+              : (m.p1_avatar || null),
             problem_name: m.problem_name,
             problem_rating: Number(m.problem_rating) || 1200,
             result: outcome,

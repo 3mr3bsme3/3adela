@@ -82,15 +82,16 @@ flowchart TD
 
 | Component | AWS Resource | Name / Identifier | Subnet / Scope | Configuration Details |
 | :--- | :--- | :--- | :--- | :--- |
-| **Network** | `AWS::EC2::VPC` | `3adela-vpc` | `10.0.0.0/16` | DNS Resolution & Hostnames enabled |
-| **Internet Gateway** | `AWS::EC2::InternetGateway` | `3adela-igw` | VPC Attached | Enables public internet access for public subnets |
-| **Public Subnet 1** | `AWS::EC2::Subnet` | `3adela-public-subnet-1` | `10.0.1.0/24` (AZ `eu-north-1a`) | Auto-assigns public IPv4 to EC2 |
-| **Public Subnet 2** | `AWS::EC2::Subnet` | `3adela-public-subnet-2` | `10.0.2.0/24` (AZ `eu-north-1b`) | Multi-AZ redundancy |
-| **Private Subnet 1** | `AWS::EC2::Subnet` | `3adela-private-subnet-1` | `10.0.11.0/24` (AZ `eu-north-1a`) | Dedicated to RDS MySQL (no public IP) |
-| **Private Subnet 2** | `AWS::EC2::Subnet` | `3adela-private-subnet-2` | `10.0.12.0/24` (AZ `eu-north-1b`) | Required for RDS Multi-AZ subnet groups |
-| **Compute (Web/App)**| `AWS::EC2::Instance` | `3adela-web-server` | Public Subnet 1 | Ubuntu 24.04 LTS (`t3.micro`), 20 GB gp3 EBS |
-| **Database** | `AWS::RDS::DBInstance` | `adela-mysql-db` | Private Subnets Group | MySQL 8.0.46 (`db.t3.micro`), 20 GB gp2 Storage |
-| **Object Storage** | `AWS::S3::Bucket` | `3adela-assets-837465733617`| Global (eu-north-1) | Stores user avatars, quest images, badges |
+| **Network** | `AWS::EC2::VPC` | `3adela-vpc` (`vpc-0bde98e084281727e`) | `10.0.0.0/16` | DNS Resolution & Hostnames enabled |
+| **Internet Gateway** | `AWS::EC2::InternetGateway` | `3adela-igw` (`igw-03600196fae134c54`) | VPC Attached | Enables public internet access for public subnets |
+| **Public Subnet 1** | `AWS::EC2::Subnet` | `3adela-public-subnet-1` (`subnet-078b47bc45a6ad746`) | `10.0.1.0/24` (AZ `eu-north-1a`) | Hosts EC2 Web & App Server |
+| **Public Subnet 2** | `AWS::EC2::Subnet` | `3adela-public-subnet-2` (`subnet-0cdf08559e1b173b7`) | `10.0.2.0/24` (AZ `eu-north-1b`) | Multi-AZ redundancy |
+| **Private Subnet 1** | `AWS::EC2::Subnet` | `3adela-private-subnet-1` (`subnet-01612079af37494ca`) | `10.0.11.0/24` (AZ `eu-north-1a`) | Dedicated to RDS MySQL (no public IP) |
+| **Private Subnet 2** | `AWS::EC2::Subnet` | `3adela-private-subnet-2` (`subnet-06da39626b01e0256`) | `10.0.12.0/24` (AZ `eu-north-1b`) | Required for RDS Multi-AZ subnet groups |
+| **Compute (Web/App)**| `AWS::EC2::Instance` | `3adela-web-server` (`i-03a178e842ea1c16b`) | Public Subnet 1 (`10.0.1.114`) | Ubuntu 24.04 LTS (`t3.micro`), 20 GB gp3 EBS |
+| **Elastic IP** | `AWS::EC2::EIP` | `3adela-elastic-ip` (`16.16.45.158`) | `eipalloc-097a4c8185f255b68` | Static IPv4 associated with EC2 (`eipassoc-0da45079318c0c1f0`) |
+| **Database** | `AWS::RDS::DBInstance` | `adela-mysql-db` | Private Subnets (`adela-db-subnet-group`) | MySQL 8.0.46 (`db.t3.micro`), 20 GB gp2 (`adela-mysql-db.cbu2g0qi0znp.eu-north-1.rds.amazonaws.com`) |
+| **Object Storage** | `AWS::S3::Bucket` | `3adela-assets-549024266545` | `eu-north-1` | Stores user profile avatars (`avatars/*`) with Public Read Policy & CORS |
 | **Process Manager** | Systemd / PM2 | `3adela-backend` | EC2 OS Layer | High-availability process recovery & zero-downtime |
 | **Web Server** | Nginx | Default VirtualHost | EC2 Port 80 | Static assets + reverse proxy for `/api` & WebSockets |
 

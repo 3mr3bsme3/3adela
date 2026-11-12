@@ -617,8 +617,16 @@ export default function TournamentsPage({ user, onRequireLogin, onRequireVerific
                                   p1Won ? 'bg-emerald-500/20 text-emerald-300 font-black border border-emerald-400/30' : 'text-white'
                                 }`}>
                                   <div className="flex items-center gap-2 truncate">
-                                    <div className="w-5 h-5 rounded-full bg-slate-800 border border-white/15 flex items-center justify-center font-mono text-[9px] text-cyan-300 shrink-0">
-                                      {match.player1_name ? match.player1_name.slice(0, 2).toUpperCase() : '?'}
+                                    <div className="w-5 h-5 rounded-full bg-slate-800 border border-white/15 flex items-center justify-center font-mono text-[9px] text-cyan-300 shrink-0 relative overflow-hidden">
+                                      {match.p1_avatar && !String(match.p1_avatar).includes('default_warrior.png') && (
+                                        <img
+                                          src={match.p1_avatar}
+                                          alt={match.p1_display || match.player1_name || 'P1'}
+                                          className="w-full h-full rounded-full object-cover absolute inset-0 z-10"
+                                          onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                                        />
+                                      )}
+                                      <span>{match.player1_name ? match.player1_name.slice(0, 2).toUpperCase() : '?'}</span>
                                     </div>
                                     <span className="truncate">{match.p1_display || match.player1_name || 'بانتظار الفائز'}</span>
                                   </div>
@@ -632,8 +640,16 @@ export default function TournamentsPage({ user, onRequireLogin, onRequireVerific
                                   p2Won ? 'bg-emerald-500/20 text-emerald-300 font-black border border-emerald-400/30' : 'text-slate-300'
                                 }`}>
                                   <div className="flex items-center gap-2 truncate">
-                                    <div className="w-5 h-5 rounded-full bg-slate-800 border border-white/15 flex items-center justify-center font-mono text-[9px] text-amber-300 shrink-0">
-                                      {match.player2_name ? match.player2_name.slice(0, 2).toUpperCase() : '?'}
+                                    <div className="w-5 h-5 rounded-full bg-slate-800 border border-white/15 flex items-center justify-center font-mono text-[9px] text-amber-300 shrink-0 relative overflow-hidden">
+                                      {match.p2_avatar && !String(match.p2_avatar).includes('default_warrior.png') && (
+                                        <img
+                                          src={match.p2_avatar}
+                                          alt={match.p2_display || match.player2_name || 'P2'}
+                                          className="w-full h-full rounded-full object-cover absolute inset-0 z-10"
+                                          onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                                        />
+                                      )}
+                                      <span>{match.player2_name ? match.player2_name.slice(0, 2).toUpperCase() : '?'}</span>
                                     </div>
                                     <span className="truncate">{match.p2_display || match.player2_name || 'بانتظار الفائز'}</span>
                                   </div>
@@ -727,6 +743,17 @@ export default function TournamentsPage({ user, onRequireLogin, onRequireVerific
                             </td>
                             <td className="py-3 px-3">
                               <div className="flex items-center gap-2">
+                                <div className="w-6 h-6 rounded-full bg-slate-800 border border-cyan-400/40 flex items-center justify-center font-mono font-bold text-[9px] text-cyan-300 relative overflow-hidden shrink-0">
+                                  {row.avatarUrl && !String(row.avatarUrl).includes('default_warrior.png') && (
+                                    <img
+                                      src={row.avatarUrl}
+                                      alt={row.displayName || 'Player'}
+                                      className="w-full h-full rounded-full object-cover absolute inset-0 z-10"
+                                      onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                                    />
+                                  )}
+                                  <span>{(row.displayName || 'U').slice(0, 2).toUpperCase()}</span>
+                                </div>
                                 <span className="font-bold text-white">{row.displayName}</span>
                                 <span className="text-[10px] text-slate-400 font-mono">({row.cfHandle || 'CF'})</span>
                               </div>
@@ -806,38 +833,49 @@ export default function TournamentsPage({ user, onRequireLogin, onRequireVerific
 
               <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
                 {bracketData.participants && bracketData.participants.length > 0 ? (
-                  bracketData.participants.map((p, idx) => (
-                    <div
-                      key={p.id}
-                      className="p-2.5 rounded-xl bg-slate-900/90 border border-white/10 flex items-center justify-between text-xs hover:border-cyan-400/40 transition-all"
-                    >
-                      <div className="flex items-center gap-2.5 truncate">
-                        <div className="w-7 h-7 rounded-full bg-slate-800 border border-cyan-400/40 flex items-center justify-center font-mono font-bold text-[10px] text-cyan-300 shrink-0">
-                          {p.seed ? `#${p.seed}` : idx + 1}
-                        </div>
-                        <div className="truncate">
-                          <div className="font-bold text-white flex items-center gap-1.5 truncate">
-                            <span>{p.display_name || p.username}</span>
-                            {p.user_id === user?.id && (
-                              <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-400/30">
-                                أنت (متنافس)
-                              </span>
+                  bracketData.participants.map((p, idx) => {
+                    const pAvatar = (p.user_id === user?.id ? user?.avatar_url : null) || p.avatar_url || null;
+                    return (
+                      <div
+                        key={p.id}
+                        className="p-2.5 rounded-xl bg-slate-900/90 border border-white/10 flex items-center justify-between text-xs hover:border-cyan-400/40 transition-all"
+                      >
+                        <div className="flex items-center gap-2.5 truncate">
+                          <div className="w-7 h-7 rounded-full bg-slate-800 border border-cyan-400/40 flex items-center justify-center font-mono font-bold text-[10px] text-cyan-300 shrink-0 relative overflow-hidden">
+                            {pAvatar && !String(pAvatar).includes('default_warrior.png') && (
+                              <img
+                                src={pAvatar}
+                                alt={p.display_name || p.username || 'Player'}
+                                className="w-full h-full rounded-full object-cover absolute inset-0 z-10"
+                                onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                              />
                             )}
-                            {p.user_id === bracketData.tournament.organizer_id && (
-                              <Crown className="w-3 h-3 text-amber-400 shrink-0" title="منظم البطولة" />
-                            )}
+                            <span>{p.seed ? `#${p.seed}` : idx + 1}</span>
                           </div>
-                          <div className="text-[10px] font-mono text-slate-400">
-                            CF: {p.cf_handle || 'غير موثق'} • {p.duel_rating || 1200} Elo
+                          <div className="truncate">
+                            <div className="font-bold text-white flex items-center gap-1.5 truncate">
+                              <span>{p.display_name || p.username}</span>
+                              {p.user_id === user?.id && (
+                                <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-400/30">
+                                  أنت (متنافس)
+                                </span>
+                              )}
+                              {p.user_id === bracketData.tournament.organizer_id && (
+                                <Crown className="w-3 h-3 text-amber-400 shrink-0" title="منظم البطولة" />
+                              )}
+                            </div>
+                            <div className="text-[10px] font-mono text-slate-400">
+                              CF: {p.cf_handle || 'غير موثق'} • {p.duel_rating || 1200} Elo
+                            </div>
                           </div>
                         </div>
-                      </div>
 
-                      <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-400/25 shrink-0">
-                        {p.status === 'champion' ? '🏆 بطل' : 'متنافس'}
-                      </span>
-                    </div>
-                  ))
+                        <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-400/25 shrink-0">
+                          {p.status === 'champion' ? '🏆 بطل' : 'متنافس'}
+                        </span>
+                      </div>
+                    );
+                  })
                 ) : (
                   <div className="p-4 text-center text-xs text-slate-500">
                     لا يوجد متنافسون مسجلون بعد.
@@ -863,36 +901,47 @@ export default function TournamentsPage({ user, onRequireLogin, onRequireVerific
 
               <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
                 {bracketData.spectators && bracketData.spectators.length > 0 ? (
-                  bracketData.spectators.map((s) => (
-                    <div
-                      key={s.id}
-                      className="p-2.5 rounded-xl bg-slate-900/90 border border-purple-500/20 flex items-center justify-between text-xs hover:border-purple-400/40 transition-all"
-                    >
-                      <div className="flex items-center gap-2.5 truncate">
-                        <div className="w-7 h-7 rounded-full bg-slate-800 border border-purple-400/40 flex items-center justify-center font-mono font-bold text-[10px] text-purple-300 shrink-0">
-                          {s.username ? s.username.slice(0, 2).toUpperCase() : 'SP'}
-                        </div>
-                        <div className="truncate">
-                          <div className="font-bold text-white flex items-center gap-1.5 truncate">
-                            <span>{s.display_name || s.username}</span>
-                            {s.user_id === user?.id && (
-                              <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-purple-500/20 text-purple-300 border border-purple-400/30">
-                                أنت (تشاهد الآن)
-                              </span>
+                  bracketData.spectators.map((s) => {
+                    const sAvatar = (s.user_id === user?.id ? user?.avatar_url : null) || s.avatar_url || null;
+                    return (
+                      <div
+                        key={s.id}
+                        className="p-2.5 rounded-xl bg-slate-900/90 border border-purple-500/20 flex items-center justify-between text-xs hover:border-purple-400/40 transition-all"
+                      >
+                        <div className="flex items-center gap-2.5 truncate">
+                          <div className="w-7 h-7 rounded-full bg-slate-800 border border-purple-400/40 flex items-center justify-center font-mono font-bold text-[10px] text-purple-300 shrink-0 relative overflow-hidden">
+                            {sAvatar && !String(sAvatar).includes('default_warrior.png') && (
+                              <img
+                                src={sAvatar}
+                                alt={s.display_name || s.username || 'Spectator'}
+                                className="w-full h-full rounded-full object-cover absolute inset-0 z-10"
+                                onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                              />
                             )}
+                            <span>{s.username ? s.username.slice(0, 2).toUpperCase() : 'SP'}</span>
                           </div>
-                          <div className="text-[10px] font-mono text-slate-400">
-                            {s.cf_handle ? `CF: ${s.cf_handle}` : 'مشاهد للمباريات'}
+                          <div className="truncate">
+                            <div className="font-bold text-white flex items-center gap-1.5 truncate">
+                              <span>{s.display_name || s.username}</span>
+                              {s.user_id === user?.id && (
+                                <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-purple-500/20 text-purple-300 border border-purple-400/30">
+                                  أنت (تشاهد الآن)
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10px] font-mono text-slate-400">
+                              {s.cf_handle ? `CF: ${s.cf_handle}` : 'مشاهد للمباريات'}
+                            </div>
                           </div>
                         </div>
-                      </div>
 
-                      <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-500/15 text-purple-300 border border-purple-400/25 shrink-0 flex items-center gap-1">
-                        <Eye className="w-3 h-3 text-purple-400" />
-                        <span>مشاهد لايف</span>
-                      </span>
-                    </div>
-                  ))
+                        <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-500/15 text-purple-300 border border-purple-400/25 shrink-0 flex items-center gap-1">
+                          <Eye className="w-3 h-3 text-purple-400" />
+                          <span>مشاهد لايف</span>
+                        </span>
+                      </div>
+                    );
+                  })
                 ) : (
                   <div className="p-6 text-center text-xs text-slate-400 space-y-1">
                     <Eye className="w-6 h-6 text-slate-600 mx-auto mb-1" />

@@ -60,10 +60,10 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
         </button>
 
         {/* Modal Header */}
-        <div className="text-center space-y-1">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-400/30 text-cyan-400 text-xs font-semibold">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>3adela Platform</span>
+        <div className="text-center space-y-2">
+          <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-2xl bg-slate-900/90 border border-cyan-400/30 shadow-[0_0_15px_rgba(6,182,212,0.2)]">
+            <img src="/3 logo.png" alt="3adela Icon" className="w-6 h-6 object-contain" />
+            <img src="/3adela logo.png" alt="3adela" className="h-4 w-auto object-contain" />
           </div>
           <h2 className="text-2xl font-bold font-gaming text-white">
             {isLogin ? 'تسجيل الدخول' : 'إنشاء حساب مبارز جديد'}

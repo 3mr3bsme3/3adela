@@ -4,6 +4,7 @@ import { Swords, X } from 'lucide-react';
 import Sidebar from './components/Sidebar';
 import Header from './components/Header';
 import AuthModal from './components/AuthModal';
+import useSidebar from './hooks/useSidebar';
 import HomeStatsPage from './pages/HomeStatsPage';
 import TournamentsPage from './pages/TournamentsPage';
 import DuelsPage from './pages/DuelsPage';
@@ -28,8 +29,26 @@ export default function App() {
   const location = useLocation();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState(() => resolveTabFromPath(location.pathname));
-  const [user, setUser] = useState(null);
+  const [user, setUser] = useState(() => {
+    try {
+      if (window.location.hash.startsWith('#auth_bridge=')) {
+        const b64 = decodeURIComponent(window.location.hash.slice('#auth_bridge='.length));
+        const decoded = JSON.parse(decodeURIComponent(escape(window.atob(b64))));
+        if (decoded?.token && decoded?.user) {
+          localStorage.setItem('token', decoded.token);
+          localStorage.setItem('user', JSON.stringify(decoded.user));
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+          return decoded.user;
+        }
+      }
+      const savedUser = localStorage.getItem('user');
+      const token = localStorage.getItem('token');
+      if (savedUser && token) return JSON.parse(savedUser);
+    } catch (e) {}
+    return null;
+  });
   const [isAuthOpen, setIsAuthOpen] = useState(false);
+  const sidebarState = useSidebar();
   const [activeMatchBanner, setActiveMatchBanner] = useState(null);
   const [isBannerDismissed, setIsBannerDismissed] = useState(false);
 
@@ -166,16 +185,21 @@ export default function App() {
     <div className="app-shell flex h-screen overflow-hidden text-slate-100 font-sans">
       {/* Auth Modal */}
       <AuthModal
-        isOpen={isAuthOpen}
+        isOpen={!user && isAuthOpen}
         onClose={() => setIsAuthOpen(false)}
         onAuthSuccess={handleAuthSuccess}
       />
 
       {/* Clean Cyber Sidebar */}
-      <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} user={user} />
+      <Sidebar
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        user={user}
+        sidebarState={sidebarState}
+      />
 
       {/* Main Column */}
-      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none">
         
         {/* Top Header Pinned to Top */}
         <header className="w-full shrink-0 border-b border-white/10 bg-[#080b12]/90 backdrop-blur-xl px-4 md:px-8 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-4 z-30">
@@ -183,6 +207,8 @@ export default function App() {
             user={user}
             onQuickDuel={() => switchTab('duels')}
             onGoToProfile={() => switchTab('profile')}
+            isSidebarOpen={sidebarState.isMobile ? sidebarState.isMobileOpen : !sidebarState.isCollapsed}
+            onToggleSidebar={sidebarState.toggleSidebar}
           />
           <div className="flex items-center gap-2 shrink-0">
             {user ? (

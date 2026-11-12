@@ -82,7 +82,8 @@ async function getMyRankedStats(req, res) {
     // Get recent ranked matches
     const [recentMatches] = await pool.query(
       `SELECT rd.*, 
-              u_opp.username AS opp_username, u_opp.display_name AS opp_display
+              u_opp.username AS opp_username, u_opp.display_name AS opp_display,
+              u_opp.avatar_url AS opp_avatar
        FROM ranked_duels rd
        JOIN users u_opp ON (
          CASE WHEN rd.player1_id = ? THEN rd.player2_id ELSE rd.player1_id END = u_opp.id
@@ -113,6 +114,7 @@ async function getMyRankedStats(req, res) {
           duelId: m.id,
           roomCode: m.room_code,
           opponentName: m.opp_display || m.opp_username,
+          opponentAvatar: m.opp_avatar || null,
           won,
           isDraw: !m.winner_id && m.status === 'completed',
           pointsChange,

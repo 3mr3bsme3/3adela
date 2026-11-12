@@ -32,6 +32,19 @@
   mix-blend-mode: screen;
 }
 
+#heroBgImage {
+  background-image: url('/BG_mobile.png');
+  background-position: center top;
+  image-rendering: crisp-edges;
+}
+
+@media (min-width: 768px) {
+  #heroBgImage {
+    background-image: url('/BG.png');
+    background-position: center center;
+  }
+}
+
 .aura-rim-blue {
   background: radial-gradient(ellipse at 35% 55%, rgba(0, 180, 255, 0.12) 0%, rgba(0, 90, 200, 0.04) 45%, transparent 70%);
   filter: blur(40px);

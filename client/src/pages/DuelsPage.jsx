@@ -613,6 +613,16 @@ export default function DuelsPage({ user, onRequireLogin, onRequireVerification 
   const isUserWinner = matchOutcome && user && matchOutcome.winnerId === user.id;
   const isUserLoser = matchOutcome && user && matchOutcome.loserId === user.id;
 
+  const isValidAvatar = (url) =>
+    Boolean(url && typeof url === 'string' && !url.includes('default_warrior.png'));
+
+  const p1Avatar = activeDuel
+    ? (user?.id === activeDuel.player1_id ? user?.avatar_url : null) || activeDuel.p1_avatar || null
+    : null;
+  const p2Avatar = activeDuel
+    ? (user?.id === activeDuel.player2_id ? user?.avatar_url : null) || activeDuel.p2_avatar || null
+    : null;
+
   return (
     <div className="space-y-6">
 
@@ -829,7 +839,20 @@ export default function DuelsPage({ user, onRequireLogin, onRequireVerification 
               )}
             </div>
             <div className="w-full bg-[#06080d]/80 border border-white/10 rounded-xl px-4 py-2.5 text-xs font-mono text-slate-200 flex items-center justify-between">
-              <span dir="ltr" className="inline-block text-left">{user?.cf_handle || '3_m_R'}</span>
+              <div className="flex items-center gap-2.5">
+                <div className="w-7 h-7 rounded-full bg-slate-800 border border-cyan-400/50 flex items-center justify-center text-[10px] font-bold text-cyan-300 relative overflow-hidden shrink-0">
+                  {isValidAvatar(user?.avatar_url) && (
+                    <img
+                      src={user.avatar_url}
+                      alt={user?.display_name || user?.username || 'User'}
+                      className="w-full h-full rounded-full object-cover absolute inset-0 z-10"
+                      onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                    />
+                  )}
+                  <span>{(user?.display_name || user?.username || 'U').slice(0, 2).toUpperCase()}</span>
+                </div>
+                <span dir="ltr" className="inline-block text-left">{user?.cf_handle || '3_m_R'}</span>
+              </div>
               <span dir="ltr" className="text-slate-400 text-[10px]">Duel Elo: {user?.duel_rating || 1200}</span>
             </div>
           </div>
@@ -1262,8 +1285,16 @@ export default function DuelsPage({ user, onRequireLogin, onRequireVerification 
 
                 {/* Player 1 Panel (Cyan) */}
                 <div className="room-stage-panel room-stage-panel--p1">
-                  <div className="room-stage-avatar room-stage-avatar--p1">
-                    P1
+                  <div className="room-stage-avatar room-stage-avatar--p1 overflow-hidden">
+                    {isValidAvatar(p1Avatar) && (
+                      <img
+                        src={p1Avatar}
+                        alt={activeDuel.p1_display || activeDuel.player1_name || 'P1'}
+                        className="w-full h-full rounded-full object-cover absolute inset-0 z-10"
+                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                      />
+                    )}
+                    <span>P1</span>
                   </div>
                   <div className="font-bold text-base text-white tracking-tight">
                     {activeDuel.p1_display || activeDuel.player1_name}
@@ -1329,9 +1360,17 @@ export default function DuelsPage({ user, onRequireLogin, onRequireVerification 
 
                 {/* Player 2 Panel (Red) */}
                 <div className="room-stage-panel room-stage-panel--p2">
-                  <div className={`room-stage-avatar ${activeDuel.player2_id ? 'room-stage-avatar--p2' : 'room-stage-avatar--waiting'
+                  <div className={`room-stage-avatar overflow-hidden ${activeDuel.player2_id ? 'room-stage-avatar--p2' : 'room-stage-avatar--waiting'
                     }`}>
-                    P2
+                    {activeDuel.player2_id && isValidAvatar(p2Avatar) && (
+                      <img
+                        src={p2Avatar}
+                        alt={activeDuel.p2_display || activeDuel.player2_name || 'P2'}
+                        className="w-full h-full rounded-full object-cover absolute inset-0 z-10"
+                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                      />
+                    )}
+                    <span>P2</span>
                   </div>
                   <div className="font-bold text-base text-white tracking-tight">
                     {activeDuel.player2_id ? (activeDuel.p2_display || activeDuel.player2_name) : 'في انتظار دخول الخصم...'}
@@ -1460,8 +1499,8 @@ export default function DuelsPage({ user, onRequireLogin, onRequireVerification 
                 user={user}
                 opponent={
                   user?.id === activeDuel.player1_id
-                    ? (activeDuel.player2_id ? { id: activeDuel.player2_id, username: activeDuel.player2_name, display_name: activeDuel.p2_display } : null)
-                    : { id: activeDuel.player1_id, username: activeDuel.player1_name, display_name: activeDuel.p1_display }
+                    ? (activeDuel.player2_id ? { id: activeDuel.player2_id, username: activeDuel.player2_name, display_name: activeDuel.p2_display, avatar_url: p2Avatar } : null)
+                    : { id: activeDuel.player1_id, username: activeDuel.player1_name, display_name: activeDuel.p1_display, avatar_url: p1Avatar }
                 }
                 matchStarted={matchStarted}
               />

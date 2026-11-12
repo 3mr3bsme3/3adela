@@ -54,8 +54,7 @@ body {
 }
 
 /* Ensure direct children stay above background overlays */
-.app-shell > * {
-  position: relative;
+.app-shell > *:not(.fixed) {
   z-index: 1;
 }
 
@@ -532,6 +531,7 @@ html[dir='rtl'] .glow-btn:hover:not(:disabled)::after { transform: translateX(-3
   letter-spacing: 0.04em;
   position: relative;
   margin-bottom: 4px;
+  overflow: hidden;
 }
 
 .room-stage-avatar--p1 {

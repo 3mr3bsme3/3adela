@@ -1,11 +1,9 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Flame, Shield, Trophy, Clock, Zap, Star, Users, ChevronRight, X, Check, Loader2, Award, TrendingUp, AlertCircle, ExternalLink, Flag, RefreshCw, Eye } from 'lucide-react';
-import io from 'socket.io-client';
+import api from '../services/api';
+import socket from '../services/socket';
 import CfVerificationPrompt from '../components/CfVerificationPrompt';
 import CopyButton from '../components/CopyButton';
-
-const API = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000';
 
 // ---- Medal Component ----
 function MedalBadge({ rank }) {
@@ -90,34 +88,31 @@ export default function RankedDuelPage({ user, onRequireLogin, onRequireVerifica
   const [activeDuel, setActiveDuel] = useState(null);
   const [matchResult, setMatchResult] = useState(null);
 
-  const socketRef = useRef(null);
+  const socketRef = useRef(socket);
   const searchTimerRef = useRef(null);
   const [searchSeconds, setSearchSeconds] = useState(0);
 
   // ---- Auth guard ----
   useEffect(() => {
-    if (!user) onRequireLogin?.();
+    if (!user && !localStorage.getItem('token')) onRequireLogin?.();
   }, [user]);
 
   // ---- Fetch my stats ----
   const fetchMyStats = useCallback(async () => {
-    if (!user) return;
+    if (!user?.id) return;
     try {
-      const res = await fetch(`${API}/api/ranked/me`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-      });
-      if (res.ok) setMyStats(await res.json());
+      const res = await api.get('/ranked/me');
+      if (res.data) setMyStats(res.data);
     } catch (e) {}
-  }, [user]);
+  }, [user?.id]);
 
   // ---- Fetch leaderboard ----
   const fetchLeaderboard = useCallback(async () => {
     setLoadingLb(true);
     try {
-      const res = await fetch(`${API}/api/ranked/leaderboard`);
-      if (res.ok) {
-        const data = await res.json();
-        setLeaderboard(data.leaderboard || []);
+      const res = await api.get('/ranked/leaderboard');
+      if (res.data) {
+        setLeaderboard(res.data.leaderboard || []);
       }
     } catch (e) {}
     setLoadingLb(false);
@@ -125,80 +120,97 @@ export default function RankedDuelPage({ user, onRequireLogin, onRequireVerifica
 
   // ---- Check active duel on mount ----
   useEffect(() => {
-    if (!user) return;
+    if (!user?.id) return;
     fetchMyStats();
-    fetch(`${API}/api/ranked/active`, {
-      headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-    })
-      .then(r => r.json())
-      .then(data => {
-        if (data.activeDuel) {
-          setActiveDuel(data.activeDuel);
+    api.get('/ranked/active')
+      .then(res => {
+        if (res.data?.activeDuel) {
+          setActiveDuel(res.data.activeDuel);
           setPhase('in_match');
           setTab('lobby');
         }
       })
       .catch(() => {});
-  }, [user]);
+  }, [user?.id, fetchMyStats]);
 
   useEffect(() => {
     if (tab === 'leaderboard') fetchLeaderboard();
-  }, [tab]);
+  }, [tab, fetchLeaderboard]);
 
   // ---- Socket.io setup ----
   useEffect(() => {
-    if (!user) return;
-    const socket = io(SOCKET_URL, { transports: ['websocket'] });
+    if (!user?.id) return;
     socketRef.current = socket;
+    if (!socket.connected) socket.connect();
 
-    socket.on('ranked_searching', ({ message }) => {
+    const onSearching = ({ message }) => {
       setSearchStatus(message || 'جارٍ البحث...');
-    });
+    };
 
-    socket.on('ranked_match_found', (data) => {
+    const onMatchFound = (data) => {
       clearInterval(searchTimerRef.current);
+      setActiveDuel(data);
       setPhase('found');
       setTimeout(() => {
         setActiveDuel(data);
         setPhase('in_match');
         socket.emit('join_ranked_room', { duelId: data.duelId, user });
       }, 2000);
-    });
+    };
 
-    socket.on('ranked_cancelled', () => {
+    const onCancelled = () => {
       setPhase('idle');
       setSearchStatus('');
       setSearchSeconds(0);
       clearInterval(searchTimerRef.current);
-    });
+    };
 
-    socket.on('ranked_error', ({ message }) => {
+    const onError = ({ message }) => {
       setPhase('idle');
       setSearchStatus(message);
-    });
+      clearInterval(searchTimerRef.current);
+    };
 
-    socket.on('ranked_duel_concluded', (outcome) => {
+    const onConcluded = (outcome) => {
       setMatchResult(outcome);
       setActiveDuel(null);
       setPhase('result');
       fetchMyStats();
-    });
+    };
+
+    socket.on('ranked_searching', onSearching);
+    socket.on('ranked_match_found', onMatchFound);
+    socket.on('ranked_cancelled', onCancelled);
+    socket.on('ranked_error', onError);
+    socket.on('ranked_duel_concluded', onConcluded);
 
     return () => {
-      socket.disconnect();
+      socket.off('ranked_searching', onSearching);
+      socket.off('ranked_match_found', onMatchFound);
+      socket.off('ranked_cancelled', onCancelled);
+      socket.off('ranked_error', onError);
+      socket.off('ranked_duel_concluded', onConcluded);
       clearInterval(searchTimerRef.current);
     };
-  }, [user]);
+  }, [user?.id, fetchMyStats]);
 
   // ---- Handlers ----
   const handleReady = () => {
     if (!user) { onRequireLogin?.(); return; }
     if (!isCfVerified) { onRequireVerification?.(); return; }
-    if (!socketRef.current?.connected) return;
+    if (!socket.connected) socket.connect();
     setPhase('searching');
     setSearchSeconds(0);
     setSearchStatus('جارٍ البحث عن خصم مناسب...');
-    socketRef.current.emit('ranked_ready', { user: { id: user.id, username: user.username, displayName: user.display_name || user.username, duelRating: user.duel_rating } });
+    socket.emit('ranked_ready', {
+      user: {
+        id: user.id,
+        username: user.username,
+        displayName: user.display_name || user.username,
+        duelRating: user.duel_rating,
+        avatarUrl: user.avatar_url || null
+      }
+    });
 
     // Search timer
     clearInterval(searchTimerRef.current);
@@ -211,7 +223,7 @@ export default function RankedDuelPage({ user, onRequireLogin, onRequireVerifica
   };
 
   const handleCancel = () => {
-    socketRef.current?.emit('ranked_cancel', { userId: user?.id });
+    socket.emit('ranked_cancel', { userId: user?.id });
     setPhase('idle');
     setSearchStatus('');
     setSearchSeconds(0);
@@ -222,15 +234,16 @@ export default function RankedDuelPage({ user, onRequireLogin, onRequireVerifica
 
   // Auto-join socket room if activeDuel exists
   useEffect(() => {
-    if (activeDuel?.duelId && socketRef.current?.connected) {
-      socketRef.current.emit('join_ranked_room', { duelId: activeDuel.duelId, user });
+    if (activeDuel?.duelId && user?.id) {
+      if (!socket.connected) socket.connect();
+      socket.emit('join_ranked_room', { duelId: activeDuel.duelId, user });
     }
-  }, [activeDuel, user]);
+  }, [activeDuel?.duelId, user?.id]);
 
   const handleForfeit = () => {
     if (!activeDuel?.duelId || !user?.id) return;
     if (window.confirm('هل أنت متأكد من الانسحاب من هذه المبارزة؟ سيتم احتساب النتيجة كخسارة (-15 نقطة) للطرف المنسحب وفوز الخصم.')) {
-      socketRef.current?.emit('forfeit_ranked_duel', {
+      socket.emit('forfeit_ranked_duel', {
         duelId: activeDuel.duelId,
         userId: user.id
       });
@@ -240,7 +253,7 @@ export default function RankedDuelPage({ user, onRequireLogin, onRequireVerifica
   const handleTriggerCheck = () => {
     if (!activeDuel?.duelId) return;
     setIsCheckingSubmissions(true);
-    socketRef.current?.emit('trigger_ranked_check', { duelId: activeDuel.duelId });
+    socket.emit('trigger_ranked_check', { duelId: activeDuel.duelId });
     setTimeout(() => setIsCheckingSubmissions(false), 2500);
   };
 
@@ -394,6 +407,12 @@ function LobbyTab({
               <p className="text-slate-400 text-sm">سيتم مطابقتك مع أقرب لاعب من نفس مستواك (فرق الريت ≤ 300)</p>
               <p className="text-slate-500 text-xs">مدة المبارزة: <strong className="text-cyan-400">30 دقيقة</strong> · مسألة واحدة</p>
             </div>
+            {searchStatus && (
+              <div className="px-4 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-bold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{searchStatus}</span>
+              </div>
+            )}
             <button
               onClick={onReady}
               className="relative group px-16 py-5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 text-white font-black text-xl shadow-[0_0_30px_rgba(245,158,11,0.5)] hover:shadow-[0_0_50px_rgba(245,158,11,0.7)] transition-all duration-300 hover:scale-105 active:scale-95"
@@ -488,9 +507,19 @@ function SearchingView({ searchStatus, searchSeconds, onCancel, userRating }) {
 }
 
 function MatchFoundFlash({ opponent }) {
+  const oppAvatar = opponent?.avatarUrl || opponent?.avatar_url;
+  const hasAvatar = Boolean(oppAvatar && !String(oppAvatar).includes('default_warrior.png'));
   return (
     <div className="flex flex-col items-center gap-4 animate-pulse">
-      <div className="w-20 h-20 rounded-full bg-emerald-500/20 border-2 border-emerald-500 flex items-center justify-center shadow-[0_0_30px_rgba(16,185,129,0.5)]">
+      <div className="w-20 h-20 rounded-full bg-emerald-500/20 border-2 border-emerald-500 flex items-center justify-center shadow-[0_0_30px_rgba(16,185,129,0.5)] relative overflow-hidden">
+        {hasAvatar && (
+          <img
+            src={oppAvatar}
+            alt={opponent?.displayName || 'Opponent'}
+            className="w-full h-full rounded-full object-cover absolute inset-0 z-10"
+            onError={(e) => { e.currentTarget.style.display = 'none'; }}
+          />
+        )}
         <Check className="w-10 h-10 text-emerald-400" />
       </div>
       <div className="text-center">
@@ -561,8 +590,16 @@ function RankedArenaRoom({ duel, user, onForfeit, onTriggerCheck, isChecking }) 
       <div className="grid grid-cols-1 md:grid-cols-5 gap-4 items-center">
         {/* You */}
         <div className="md:col-span-2 bg-gradient-to-l from-slate-900/90 to-slate-900/40 border border-cyan-500/30 rounded-2xl p-5 flex items-center gap-4 shadow-[0_0_20px_rgba(6,182,212,0.1)]">
-          <div className="w-14 h-14 rounded-2xl bg-cyan-500/20 border-2 border-cyan-400 flex items-center justify-center text-cyan-300 font-black text-xl shadow-[0_0_15px_rgba(6,182,212,0.3)]">
-            {(user?.display_name || user?.username || 'U')[0].toUpperCase()}
+          <div className="w-14 h-14 rounded-2xl bg-cyan-500/20 border-2 border-cyan-400 flex items-center justify-center text-cyan-300 font-black text-xl shadow-[0_0_15px_rgba(6,182,212,0.3)] relative overflow-hidden shrink-0">
+            {user?.avatar_url && !String(user.avatar_url).includes('default_warrior.png') && (
+              <img
+                src={user.avatar_url}
+                alt={user?.display_name || user?.username || 'You'}
+                className="w-full h-full object-cover absolute inset-0 z-10"
+                onError={(e) => { e.currentTarget.style.display = 'none'; }}
+              />
+            )}
+            <span>{(user?.display_name || user?.username || 'U')[0].toUpperCase()}</span>
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2">
@@ -598,8 +635,16 @@ function RankedArenaRoom({ duel, user, onForfeit, onTriggerCheck, isChecking }) 
               <span className="text-xs text-amber-400 font-mono font-bold">★ {opponent?.rankedPoints || 0} pts</span>
             </div>
           </div>
-          <div className="w-14 h-14 rounded-2xl bg-rose-500/20 border-2 border-rose-400 flex items-center justify-center text-rose-300 font-black text-xl shadow-[0_0_15px_rgba(244,63,94,0.3)]">
-            {(opponent?.displayName || opponent?.username || 'X')[0].toUpperCase()}
+          <div className="w-14 h-14 rounded-2xl bg-rose-500/20 border-2 border-rose-400 flex items-center justify-center text-rose-300 font-black text-xl shadow-[0_0_15px_rgba(244,63,94,0.3)] relative overflow-hidden shrink-0">
+            {(opponent?.avatarUrl || opponent?.avatar_url) && !String(opponent.avatarUrl || opponent.avatar_url).includes('default_warrior.png') && (
+              <img
+                src={opponent.avatarUrl || opponent.avatar_url}
+                alt={opponent?.displayName || opponent?.username || 'Opponent'}
+                className="w-full h-full object-cover absolute inset-0 z-10"
+                onError={(e) => { e.currentTarget.style.display = 'none'; }}
+              />
+            )}
+            <span>{(opponent?.displayName || opponent?.username || 'X')[0].toUpperCase()}</span>
           </div>
         </div>
       </div>
@@ -739,6 +784,17 @@ function RecentMatches({ matches }) {
         {matches.map((m, i) => (
           <div key={i} className="flex items-center gap-3 p-3 rounded-xl bg-slate-800/40 border border-slate-700/40">
             <div className={`w-2 h-2 rounded-full flex-shrink-0 ${m.won ? 'bg-emerald-400' : m.isDraw ? 'bg-slate-400' : 'bg-rose-400'}`} />
+            <div className="w-7 h-7 rounded-full bg-slate-800 border border-slate-600 flex items-center justify-center text-[10px] font-bold text-slate-300 relative overflow-hidden flex-shrink-0">
+              {m.opponentAvatar && !String(m.opponentAvatar).includes('default_warrior.png') && (
+                <img
+                  src={m.opponentAvatar}
+                  alt={m.opponentName || 'Opponent'}
+                  className="w-full h-full rounded-full object-cover absolute inset-0 z-10"
+                  onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                />
+              )}
+              <span>{(m.opponentName || 'U')[0].toUpperCase()}</span>
+            </div>
             <span className="text-sm text-white flex-1">{m.opponentName}</span>
             <span className={`text-sm font-bold font-mono ${
               m.isDraw ? 'text-slate-400' :
@@ -804,8 +860,16 @@ function LeaderboardTab({ leaderboard, loading, currentUserId }) {
                 >
                   <MedalBadge rank={player.rank} />
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-8 h-8 rounded-full bg-gradient-to-br from-slate-700 to-slate-800 border border-slate-600 flex items-center justify-center text-xs font-bold text-slate-300 flex-shrink-0">
-                      {(player.displayName || player.username || 'U')[0].toUpperCase()}
+                    <div className="w-8 h-8 rounded-full bg-gradient-to-br from-slate-700 to-slate-800 border border-slate-600 flex items-center justify-center text-xs font-bold text-slate-300 flex-shrink-0 relative overflow-hidden">
+                      {player.avatarUrl && !String(player.avatarUrl).includes('default_warrior.png') && (
+                        <img
+                          src={player.avatarUrl}
+                          alt={player.displayName || player.username || 'Player'}
+                          className="w-full h-full rounded-full object-cover absolute inset-0 z-10"
+                          onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                        />
+                      )}
+                      <span>{(player.displayName || player.username || 'U')[0].toUpperCase()}</span>
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
@@ -853,8 +917,16 @@ function PodiumCard({ player, rank, highlight }) {
   return (
     <div className={`${c.height} rounded-2xl border ${c.border} ${c.bg} ${c.shadow} p-4 flex flex-col items-center gap-2 text-center`}>
       <MedalBadge rank={rank} />
-      <div className="w-12 h-12 rounded-full bg-slate-700 border-2 border-slate-600 flex items-center justify-center text-lg font-black text-white">
-        {(player.displayName || player.username || 'U')[0].toUpperCase()}
+      <div className="w-12 h-12 rounded-full bg-slate-700 border-2 border-slate-600 flex items-center justify-center text-lg font-black text-white relative overflow-hidden">
+        {player.avatarUrl && !String(player.avatarUrl).includes('default_warrior.png') && (
+          <img
+            src={player.avatarUrl}
+            alt={player.displayName || player.username || 'Player'}
+            className="w-full h-full rounded-full object-cover absolute inset-0 z-10"
+            onError={(e) => { e.currentTarget.style.display = 'none'; }}
+          />
+        )}
+        <span>{(player.displayName || player.username || 'U')[0].toUpperCase()}</span>
       </div>
       <div>
         <p className={`font-bold text-sm ${c.text}`}>{player.displayName || player.username}</p>
