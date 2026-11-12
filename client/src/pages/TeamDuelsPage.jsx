@@ -26,7 +26,8 @@ import {
   Edit2,
   Pencil,
   X,
-  Eye
+  Eye,
+  RefreshCw
 } from 'lucide-react';
 import api from '../services/api';
 import socket from '../services/socket';
@@ -51,10 +52,12 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
     }
   });
 
-  const [lobbyTab, setLobbyTab] = useState('create'); // 'create' | 'join'
+  const [lobbyTab, setLobbyTab] = useState('create'); // 'create' | 'join' | 'spectate'
   const [creating, setCreating] = useState(false);
   const [joining, setJoining] = useState(false);
   const [roomCodeInput, setRoomCodeInput] = useState('');
+  const [spectateCodeInput, setSpectateCodeInput] = useState('');
+  const [isSpectatorMode, setIsSpectatorMode] = useState(false);
   const [copiedCode, setCopiedCode] = useState(null);
   const [errorMsg, setErrorMsg] = useState(null);
 
@@ -76,6 +79,11 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
   const [chatScope, setChatScope] = useState('all'); // 'all' | 'team'
   const [inputMsg, setInputMsg] = useState('');
   const chatBottomRef = useRef(null);
+
+  // Solves & Results State
+  const [showResultModal, setShowResultModal] = useState(true);
+  const [lastSolveAlert, setLastSolveAlert] = useState(null);
+  const [checkingSubmissions, setCheckingSubmissions] = useState(false);
 
   const isCfVerified = user?.cf_verified && user?.cf_handle;
 
@@ -100,13 +108,58 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
     }
   };
 
-  // 1. Fetch Active Team Duel on Mount (and check ?join= in URL)
+  // Spectate a team duel without being a playing member
+  const handleSpectateRoom = async (rawCode) => {
+    if (!rawCode) return;
+    let clean = String(rawCode).trim();
+    if (clean.includes('spectate=')) clean = clean.split('spectate=')[1];
+    if (clean.includes('join=')) clean = clean.split('join=')[1];
+    if (clean.includes('?')) clean = clean.split('?')[0];
+    if (clean.includes('/')) clean = clean.split('/').pop();
+    clean = clean.replace(/^SPEC-/i, '').trim().toUpperCase();
+
+    if (!clean) return;
+
+    setJoining(true);
+    setErrorMsg(null);
+    try {
+      const res = await api.get(`/team-duels/${clean}`);
+      if (res.data) {
+        setActiveDuel(res.data);
+        setIsSpectatorMode(true);
+        setMatchStarted(Boolean(res.data.start_time));
+        if (res.data.start_time) {
+          const startMs = new Date(res.data.start_time).getTime();
+          const elapsed = Math.floor((Date.now() - startMs) / 1000);
+          setTimeLeft(Math.max(0, (res.data.duration_seconds || 3600) - elapsed));
+        }
+      }
+    } catch (err) {
+      setErrorMsg(err.response?.data?.message || 'لم يتم العثور على الغرفة المطلوبة للمشاهدة أو قد تكون انتهت.');
+    } finally {
+      setJoining(false);
+    }
+  };
+
+  // 1. Fetch Active Team Duel on Mount (and check ?spectate= or ?join= in URL)
   useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search);
+    const spectateParam = searchParams.get('spectate');
     const joinCode = searchParams.get('join');
+
+    if (spectateParam) {
+      handleSpectateRoom(spectateParam);
+      return;
+    }
+
     if (joinCode) {
-      setRoomCodeInput(joinCode.toUpperCase());
-      setLobbyTab('join');
+      if (joinCode.toUpperCase().startsWith('SPEC-')) {
+        handleSpectateRoom(joinCode);
+        return;
+      } else {
+        setRoomCodeInput(joinCode.toUpperCase());
+        setLobbyTab('join');
+      }
     }
 
     if (!user) return;
@@ -184,12 +237,25 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
       fetchDuelDetails(activeDuel.id);
     };
 
+    const onProblemSolved = (event) => {
+      setLastSolveAlert(event);
+      setTimeout(() => setLastSolveAlert(null), 7000);
+      fetchDuelDetails(activeDuel.id);
+    };
+
+    const onDuelConcluded = (concludedInfo) => {
+      setShowResultModal(true);
+      fetchDuelDetails(activeDuel.id);
+    };
+
     socket.on('team_duel_state_updated', onStateUpdated);
     socket.on('team_duel_countdown_tick', onCountdownTick);
     socket.on('team_duel_countdown_cancelled', onCountdownCancelled);
     socket.on('team_duel_started', onDuelStarted);
     socket.on('team_duel_new_chat', onNewChat);
     socket.on('team_player_left', onPlayerLeft);
+    socket.on('team_duel_problem_solved', onProblemSolved);
+    socket.on('team_duel_concluded', onDuelConcluded);
 
     // Fetch initial chat
     api.get(`/team-duels/${activeDuel.id}/chat`).then(res => {
@@ -203,8 +269,54 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
       socket.off('team_duel_started', onDuelStarted);
       socket.off('team_duel_new_chat', onNewChat);
       socket.off('team_player_left', onPlayerLeft);
+      socket.off('team_duel_problem_solved', onProblemSolved);
+      socket.off('team_duel_concluded', onDuelConcluded);
     };
   }, [activeDuel?.id, user?.id]);
+
+  // Synchronized background submission poller when match is running
+  useEffect(() => {
+    if (!matchStarted || !activeDuel?.id || activeDuel.result !== 'in_progress') return;
+
+    const pollSubmissions = () => {
+      api.post(`/team-duels/${activeDuel.id}/check`)
+        .then(res => {
+          if (res.data) {
+            setActiveDuel(res.data);
+            if (res.data.result === 'completed') {
+              setShowResultModal(true);
+            }
+          }
+        })
+        .catch(() => {});
+    };
+
+    const timer = setTimeout(pollSubmissions, 2000);
+    const interval = setInterval(pollSubmissions, 3500);
+
+    return () => {
+      clearTimeout(timer);
+      clearInterval(interval);
+    };
+  }, [matchStarted, activeDuel?.id, activeDuel?.result]);
+
+  const handleManualCheck = async () => {
+    if (!activeDuel?.id || checkingSubmissions) return;
+    setCheckingSubmissions(true);
+    try {
+      const res = await api.post(`/team-duels/${activeDuel.id}/check`);
+      if (res.data) {
+        setActiveDuel(res.data);
+        if (res.data.result === 'completed') {
+          setShowResultModal(true);
+        }
+      }
+    } catch (e) {
+      console.warn('[Manual Check Error]', e);
+    } finally {
+      setCheckingSubmissions(false);
+    }
+  };
 
   // Synchronized countdown timer
   useEffect(() => {
@@ -256,17 +368,27 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
   // Supports both plain room code "TM-XXXXXX" and team-specific invite "TM-XXXXXX?team=N"
   const handleJoin = async (e) => {
     e?.preventDefault();
+    if (!roomCodeInput.trim()) return;
+
+    let raw = roomCodeInput.trim();
+    // Handle spectator code or link pasted in join box (Spectators can view without login or CF verification)
+    if (
+      raw.toUpperCase().startsWith('SPEC-') ||
+      raw.includes('spectate=') ||
+      raw.includes('SPEC-')
+    ) {
+      await handleSpectateRoom(raw);
+      return;
+    }
+
     if (!user) { onRequireLogin(); return; }
     if (!isCfVerified) { onRequireVerification(); return; }
-    if (!roomCodeInput.trim()) return;
 
     setJoining(true);
     setErrorMsg(null);
     try {
-      let raw = roomCodeInput.trim();
       // Handle full URL pasted
       if (raw.includes('join=')) raw = raw.split('join=')[1];
-      if (raw.includes('spectate=')) raw = raw.split('spectate=')[1];
       raw = raw.toUpperCase();
 
       // Parse team-specific invite code: "TM-XXXXXX?TEAM=2" or "TM-XXXXXX?team=2"
@@ -434,15 +556,6 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
           VIEW 1: LOBBY (Create / Join Team Duel)
          ===================================================================== */}
       {!activeDuel ? (
-        !isCfVerified ? (
-          <div className="py-8">
-            <CfVerificationPrompt
-              onGoToSettings={onRequireVerification}
-              title="توثيق حساب Codeforces مطلوب لمبارزات الفرق"
-              message="لإنشاء غرفة فرق أو الانضمام لفريق ومنافسة الفرق الأخرى، يجب توثيق حساب Codeforces الخاص بك أولاً ليتمكن النظام من مراقبة وحساب حلول الفريق."
-            />
-          </div>
-        ) : (
         <div className="space-y-6 max-w-5xl mx-auto">
           {/* Header Title */}
           <div className="text-center space-y-2 py-4">
@@ -483,6 +596,17 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
                 <LogIn className="w-4 h-4" />
                 <span>الانضمام بكود الغرفة</span>
               </button>
+              <button
+                onClick={() => setLobbyTab('spectate')}
+                className={`px-6 py-2.5 rounded-xl text-xs font-extrabold transition-all flex items-center gap-2 ${
+                  lobbyTab === 'spectate'
+                    ? 'bg-gradient-to-r from-purple-500 to-indigo-600 text-white shadow-[0_0_15px_rgba(168,85,247,0.35)]'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Eye className="w-4 h-4" />
+                <span>مشاهدة مباراة بكود</span>
+              </button>
             </div>
           </div>
 
@@ -494,6 +618,15 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
 
           {/* TAB 1: CREATE TEAM DUEL */}
           {lobbyTab === 'create' && (
+            !isCfVerified ? (
+              <div className="py-6">
+                <CfVerificationPrompt
+                  onGoToSettings={onRequireVerification}
+                  title="توثيق حساب Codeforces مطلوب لإنشاء مبارزة فرق"
+                  message="لإنشاء غرفة فرق وتحديد المسائل ومنافسة الفرق، يجب توثيق حساب Codeforces الخاص بك أولاً ليتمكن النظام من جلب تصنيفك وحساب حلولك."
+                />
+              </div>
+            ) : (
             <div className="dash-card space-y-6 p-6 sm:p-8">
               {/* Room Title */}
               <div>
@@ -702,6 +835,7 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
                 <span>{creating ? 'جاري سحب المسائل وتجهيز الغرفة...' : 'إنشاء غرفة مبارزة الفرق الآن'}</span>
               </button>
             </div>
+            )
           )}
 
           {/* TAB 2: JOIN TEAM DUEL */}
@@ -750,8 +884,48 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
               </form>
             </div>
           )}
+
+          {/* TAB 3: SPECTATE TEAM DUEL */}
+          {lobbyTab === 'spectate' && (
+            <div className="dash-card max-w-xl mx-auto p-8 space-y-6 text-center animate-fadeIn">
+              <div className="w-16 h-16 rounded-2xl bg-purple-500/15 border border-purple-400/30 text-purple-400 flex items-center justify-center mx-auto shadow-[0_0_20px_rgba(168,85,247,0.25)]">
+                <Eye className="w-8 h-8" />
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-white">مشاهدة مبارزة فرق لايف (Spectator)</h2>
+                <p className="text-xs text-slate-400 mt-1">
+                  أدخل كود المشاهدة (مثل SPEC-TM-XXXXXX أو كود الغرفة) لمتابعة التحدي ومسائل الفرق لايف بدون مشاركة!
+                </p>
+              </div>
+
+              <form onSubmit={(e) => { e.preventDefault(); handleSpectateRoom(spectateCodeInput); }} className="space-y-4">
+                {errorMsg && (
+                  <div className="p-3.5 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs text-center font-bold flex items-center justify-center gap-2 animate-fadeIn">
+                    <XCircle className="w-4 h-4 shrink-0 text-red-400" />
+                    <span>{errorMsg}</span>
+                  </div>
+                )}
+                <div>
+                  <input
+                    type="text"
+                    value={spectateCodeInput}
+                    onChange={(e) => setSpectateCodeInput(e.target.value.toUpperCase())}
+                    placeholder="SPEC-TM-XXXXXX  أو  TM-XXXXXX"
+                    className="w-full text-center font-mono font-black text-xl tracking-widest px-4 py-3.5 rounded-xl bg-[#06080d]/90 border border-purple-400/40 text-purple-300 focus:outline-none focus:border-purple-400 shadow-inner"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={joining || !spectateCodeInput.trim()}
+                  className="w-full py-3.5 rounded-xl bg-gradient-to-r from-purple-500 to-indigo-600 hover:from-purple-400 hover:to-indigo-500 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(168,85,247,0.35)] transition-all cursor-pointer"
+                >
+                  <Eye className="w-4 h-4" />
+                  <span>{joining ? 'جاري فتح المشاهدة...' : 'دخول لمشاهدة المباراة لايف'}</span>
+                </button>
+              </form>
+            </div>
+          )}
         </div>
-        )
       ) : (
 
         /* =====================================================================
@@ -777,24 +951,35 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
 
             {/* Room Code & Spectate & Leave Buttons */}
             <div className="flex items-center gap-2.5 flex-wrap">
-              {/* Copy General Room Code */}
-              <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-900 border border-cyan-400/40 text-cyan-300 text-xs font-mono font-bold">
-                <span className="px-1.5">{activeDuel.room_code}</span>
-                <CopyButton text={activeDuel.room_code} label="نسخ الكود" />
-              </div>
+              {/* Copy General Room Code (Only before match starts and NOT in spectator mode) */}
+              {!matchStarted && !isSpectatorMode && (
+                <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-900 border border-cyan-400/40 text-cyan-300 text-xs font-mono font-bold">
+                  <span className="px-1.5">{activeDuel.room_code}</span>
+                  <CopyButton text={activeDuel.room_code} label="نسخ كود اللاعبين" />
+                </div>
+              )}
 
-              {/* Spectator Link */}
-              <div className="flex items-center gap-1.5 p-1 px-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-300 text-xs">
-                <Eye className="w-3.5 h-3.5 text-cyan-400" />
-                <span className="hidden sm:inline">مشاهدة:</span>
+              {/* Spectator Code (Code only: SPEC-TM-XXXXXX) */}
+              <div className="flex items-center gap-1.5 p-1 px-2.5 rounded-xl bg-slate-900 border border-purple-500/40 text-purple-300 text-xs font-mono font-bold">
+                <Eye className="w-3.5 h-3.5 text-purple-400" />
+                <span className="hidden sm:inline">كود المشاهدة:</span>
+                <span className="text-white font-mono">SPEC-{activeDuel.room_code}</span>
                 <CopyButton 
-                  text={`${window.location.origin}/app/team-duels?spectate=${activeDuel.room_code}`} 
-                  label="نسخ رابط المشاهدة" 
+                  text={`SPEC-${activeDuel.room_code}`} 
+                  label="نسخ كود المشاهدة" 
+                  copiedLabel="تم نسخ الكود!" 
                 />
               </div>
 
-              {/* Cancel Room (Creator only, if unstarted) */}
-              {user?.id === activeDuel.creator_id && !matchStarted && (
+              {matchStarted && (
+                <span className="px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-bold flex items-center gap-1">
+                  <Flame className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
+                  <span>المبارزة جارية • مسموح فقط بكود المشاهدة</span>
+                </span>
+              )}
+
+              {/* Cancel Room (Creator only, if unstarted and not in spectator mode) */}
+              {user?.id === activeDuel.creator_id && !matchStarted && !isSpectatorMode && (
                 <button
                   type="button"
                   onClick={() => handleLeave(true)}
@@ -805,17 +990,45 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
                 </button>
               )}
 
-              {/* Leave Room Button */}
-              <button
-                type="button"
-                onClick={() => handleLeave(false)}
-                className="px-3.5 py-2 rounded-xl bg-red-500/10 text-red-300 border border-red-500/30 hover:bg-red-500/20 text-xs font-semibold transition-all flex items-center gap-1.5"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>مغادرة</span>
-              </button>
+              {/* Leave Room / Leave Spectate Button */}
+              {isSpectatorMode ? (
+                <button
+                  type="button"
+                  onClick={() => { setActiveDuel(null); setIsSpectatorMode(false); }}
+                  className="px-3.5 py-2 rounded-xl bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>مغادرة المشاهدة</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleLeave(false)}
+                  className="px-3.5 py-2 rounded-xl bg-red-500/10 text-red-300 border border-red-500/30 hover:bg-red-500/20 text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>مغادرة</span>
+                </button>
+              )}
             </div>
           </div>
+
+          {/* Spectator Mode Banner */}
+          {isSpectatorMode && (
+            <div className="dash-card flex items-center justify-between p-3.5 border border-purple-500/40 bg-purple-500/10 text-purple-200 text-xs animate-fadeIn">
+              <div className="flex items-center gap-2">
+                <Eye className="w-4 h-4 text-purple-400 animate-pulse" />
+                <span className="font-bold">أنت تتابع هذه المبارزة في وضع المشاهدة (Spectator Mode).</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => { setActiveDuel(null); setIsSpectatorMode(false); }}
+                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold cursor-pointer transition-all"
+              >
+                مغادرة المشاهدة
+              </button>
+            </div>
+          )}
 
           {/* 5-Second Countdown Alert */}
           {countdownSeconds !== null && (
@@ -851,66 +1064,179 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
             </div>
           )}
 
+          {/* MATCH RESULT BANNER (When duel is completed) */}
+          {activeDuel.result === 'completed' && (
+            <div className={`dash-card p-5 border-2 ${
+              myTeamIdx === activeDuel.winner_team_idx
+                ? 'border-emerald-400 bg-gradient-to-r from-emerald-950/40 via-slate-900 to-teal-950/40 text-emerald-200 shadow-[0_0_30px_rgba(16,185,129,0.3)]'
+                : myTeamIdx !== -1 && activeDuel.winner_team_idx !== null
+                ? 'border-rose-500/50 bg-gradient-to-r from-rose-950/30 via-slate-900 to-slate-900 text-rose-200'
+                : 'border-cyan-400/50 bg-gradient-to-r from-cyan-950/30 via-slate-900 to-purple-950/30 text-cyan-200'
+            } space-y-3 animate-fadeIn`}>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className={`w-12 h-12 rounded-2xl flex items-center justify-center font-bold text-xl ${
+                    myTeamIdx === activeDuel.winner_team_idx ? 'bg-amber-400 text-slate-950 shadow-[0_0_20px_rgba(251,191,36,0.5)]' : 'bg-slate-800 text-white'
+                  }`}>
+                    {myTeamIdx === activeDuel.winner_team_idx ? '🏆' : activeDuel.winner_team_idx === null ? '🤝' : '⚔️'}
+                  </div>
+                  <div>
+                    <div className="text-xs uppercase font-mono tracking-wider font-bold">
+                      {myTeamIdx === activeDuel.winner_team_idx
+                        ? '🏆 انتصار مستحق • أنت الفائز (VICTORY)'
+                        : myTeamIdx !== -1 && activeDuel.winner_team_idx !== null
+                        ? '❌ هزيمة • أنت خاسر في هذا التحدي (DEFEAT)'
+                        : 'انتهت المبارزة الرسمية للفرق'}
+                    </div>
+                    <h2 className="text-xl sm:text-2xl font-black text-white">
+                      {activeDuel.winner_team_idx !== null
+                        ? `الفريق الفائز: ${activeDuel.teams?.[activeDuel.winner_team_idx]?.name || `فريق ${activeDuel.winner_team_idx + 1}`}!`
+                        : 'انتهت المبارزة بالتعادل بين الفرق!'}
+                    </h2>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowResultModal(true)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs border border-white/10 transition-all flex items-center gap-2 cursor-pointer shadow-md"
+                >
+                  <Trophy className="w-4 h-4 text-amber-400" />
+                  <span>عرض بطاقة النتيجة</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* REAL-TIME SOLVE ALERT BANNER */}
+          {lastSolveAlert && (
+            <div className="p-3.5 rounded-xl bg-emerald-500/20 border-2 border-emerald-400/60 text-emerald-200 text-xs font-bold flex items-center gap-2.5 animate-bounce shadow-[0_0_25px_rgba(16,185,129,0.3)]">
+              <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+              <span>
+                🎉 أحرز <strong>{lastSolveAlert.userName}</strong> من <strong>{lastSolveAlert.teamName}</strong> حلاً صحيحاً لمسألة <strong>{lastSolveAlert.problemName}</strong> لصالح فريقه!
+              </span>
+            </div>
+          )}
+
           {/* TOP HERO PROBLEMS SECTION: Immediately visible at top when match starts */}
           {matchStarted && (
             <div className="dash-card border-cyan-400/40 bg-gradient-to-r from-cyan-950/40 via-slate-900/80 to-purple-950/40 p-5 space-y-4 shadow-[0_0_25px_rgba(6,182,212,0.15)]">
-              <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div className="flex flex-wrap items-center justify-between border-b border-white/10 pb-3 gap-2">
                 <div className="flex items-center gap-2">
                   <Swords className="w-5 h-5 text-cyan-400 animate-pulse" />
                   <h3 className="font-extrabold text-base text-white">
                     مسائل التحدي المفتوحة للحل الآن ({activeDuel.problems?.length || activeDuel.problem_count} مسألة)
                   </h3>
                 </div>
-                <span className="text-xs text-emerald-400 font-bold bg-emerald-500/10 border border-emerald-400/30 px-3 py-1 rounded-xl">
-                  مفتوحة للحل فوراً على كودفورس
-                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleManualCheck}
+                    disabled={checkingSubmissions}
+                    className="px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-300 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-sm"
+                    title="التحقق فوراً من حلول الفرق على Codeforces"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${checkingSubmissions ? 'animate-spin text-cyan-400' : ''}`} />
+                    <span>{checkingSubmissions ? 'جاري الفحص...' : 'فحص الحلول الآن'}</span>
+                  </button>
+                  <span className="text-xs text-emerald-400 font-bold bg-emerald-500/10 border border-emerald-400/30 px-3 py-1.5 rounded-xl hidden sm:inline">
+                    حل أي عضو بالمسألة يُحسب فوراً لفريقه
+                  </span>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {activeDuel.problems?.map((p, idx) => (
-                  <div
-                    key={p.id || idx}
-                    className="p-4 rounded-2xl bg-[#060a14] border border-cyan-400/30 hover:border-cyan-400 transition-all space-y-3 group shadow-md"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-mono font-black text-xs border border-cyan-400/40">
-                          {p.contestId}{p.index}
-                        </span>
-                        <span className="font-extrabold text-sm text-white group-hover:text-cyan-300 transition-colors">
-                          {p.name}
+                {activeDuel.problems?.map((p, idx) => {
+                  const isSolvedByMyTeam = myTeamIdx !== -1 && p.solvedByTeams?.some(s => s.teamIdx === myTeamIdx);
+                  return (
+                    <div
+                      key={p.id || idx}
+                      className={`p-4 rounded-2xl bg-[#060a14] border transition-all space-y-3 group shadow-md ${
+                        isSolvedByMyTeam
+                          ? 'border-emerald-400/70 shadow-[0_0_20px_rgba(16,185,129,0.2)] bg-gradient-to-b from-[#06140e] to-[#060a14]'
+                          : 'border-cyan-400/30 hover:border-cyan-400'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-mono font-black text-xs border border-cyan-400/40">
+                            {p.contestId}{p.index}
+                          </span>
+                          <span className="font-extrabold text-sm text-white group-hover:text-cyan-300 transition-colors">
+                            {p.name}
+                          </span>
+                        </div>
+                        <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-mono text-xs font-bold shrink-0">
+                          Rating: {p.rating || 1200}
                         </span>
                       </div>
-                      <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-mono text-xs font-bold shrink-0">
-                        Rating: {p.rating || 1200}
-                      </span>
-                    </div>
 
-                    <div className="flex flex-wrap gap-1">
-                      {p.tags?.map((t, tidx) => (
-                        <span key={tidx} className="text-[10px] text-slate-400 font-mono bg-white/5 px-2 py-0.5 rounded">
-                          #{t}
-                        </span>
-                      ))}
-                    </div>
+                      {/* Solved Status Badges by Teams */}
+                      {p.solvedByTeams && p.solvedByTeams.length > 0 ? (
+                        <div className="p-2.5 rounded-xl bg-emerald-950/40 border border-emerald-500/40 space-y-1.5 text-xs">
+                          {isSolvedByMyTeam ? (
+                            <div className="flex items-center gap-1.5 text-emerald-300 font-black text-xs">
+                              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                              <span>فريقك قام بحل المسألة بنجاح! ✓</span>
+                            </div>
+                          ) : (
+                            <div className="text-slate-400 text-[10px] font-bold">
+                              الفرق التي حلت المسألة:
+                            </div>
+                          )}
+                          <div className="flex flex-wrap gap-1.5">
+                            {p.solvedByTeams.map((s, sidx) => (
+                              <span
+                                key={sidx}
+                                className={`px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 border ${
+                                  s.teamIdx === myTeamIdx
+                                    ? 'bg-emerald-500/30 border-emerald-400 text-emerald-200'
+                                    : 'bg-purple-500/20 border-purple-400/30 text-purple-200'
+                                }`}
+                              >
+                                <span>{s.teamName}</span>
+                                <span className="opacity-75 font-normal">({s.userName})</span>
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="text-[11px] text-slate-500 flex items-center gap-1 font-mono">
+                          <Clock className="w-3 h-3 text-slate-600" />
+                          <span>لم يحلها أي فريق بعد</span>
+                        </div>
+                      )}
 
-                    <a
-                      href={p.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-extrabold text-xs flex items-center justify-center gap-2 transition-all shadow-[0_0_15px_rgba(6,182,212,0.3)]"
-                    >
-                      <span>حل المسألة على Codeforces</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
-                  </div>
-                ))}
+                      <div className="flex flex-wrap gap-1">
+                        {p.tags?.map((t, tidx) => (
+                          <span key={tidx} className="text-[10px] text-slate-400 font-mono bg-white/5 px-2 py-0.5 rounded">
+                            #{t}
+                          </span>
+                        ))}
+                      </div>
+
+                      <a
+                        href={p.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={`w-full py-2.5 rounded-xl text-white font-extrabold text-xs flex items-center justify-center gap-2 transition-all shadow-md ${
+                          isSolvedByMyTeam
+                            ? 'bg-emerald-600 hover:bg-emerald-500'
+                            : 'bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 shadow-[0_0_15px_rgba(6,182,212,0.3)]'
+                        }`}
+                      >
+                        <span>{isSolvedByMyTeam ? 'تم حلها ✓ • فتح المسألة' : 'حل المسألة على Codeforces'}</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
 
           {/* WAITING LOBBY / UNASSIGNED PLAYERS */}
-          {((activeDuel.waitingPlayers && activeDuel.waitingPlayers.length > 0) || myTeamIdx === -1) && (
+          {((activeDuel.waitingPlayers && activeDuel.waitingPlayers.length > 0) || (!isSpectatorMode && myTeamIdx === -1)) && (
             <div className="dash-card border-amber-500/40 bg-gradient-to-r from-amber-950/20 via-slate-900/70 to-slate-900/90 p-4 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2">
                 <div className="flex items-center gap-2">
@@ -919,7 +1245,7 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
                     صالة الانتظار (Waiting Lobby) • بانتظار اختيار الفرق
                   </span>
                 </div>
-                {myTeamIdx === -1 ? (
+                {!isSpectatorMode && myTeamIdx === -1 ? (
                   <span className="px-3 py-1 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold text-xs animate-bounce">
                     👉 أنت حالياً في صالة الانتظار: اضغط [انضمام لهذا الفريق] على الفريق الذي تريده!
                   </span>
@@ -936,13 +1262,13 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
                       <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
                       <span className="font-bold text-white">{p.displayName}</span>
                       <span className="text-[10px] text-slate-400 font-mono">CF: {p.cfHandle || 'Unverified'}</span>
-                      {p.id === user?.id && (
+                      {!isSpectatorMode && p.id === user?.id && (
                         <span className="text-[10px] text-amber-300 font-bold bg-amber-500/20 px-1.5 py-0.5 rounded">أنت</span>
                       )}
                     </div>
                   ))
                 ) : (
-                  myTeamIdx === -1 && (
+                  !isSpectatorMode && myTeamIdx === -1 && (
                     <div className="px-3 py-1.5 rounded-xl bg-slate-900/90 border border-amber-400/30 text-xs flex items-center gap-2">
                       <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
                       <span className="font-bold text-white">{user?.display_name || user?.username} (أنت)</span>
@@ -963,6 +1289,8 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
             {activeDuel.teams?.map((team, idx) => {
               const cfg = TEAM_CONFIGS[idx] || TEAM_CONFIGS[0];
               const isMyTeam = idx === myTeamIdx;
+              const isWinnerTeam = activeDuel.result === 'completed' && team.teamIdx === activeDuel.winner_team_idx;
+              const isDefeatedTeam = activeDuel.result === 'completed' && activeDuel.winner_team_idx !== null && team.teamIdx !== activeDuel.winner_team_idx;
               const slotsCount = activeDuel.members_per_team || 2;
               const filledSlots = team.members || [];
               const emptySlots = Math.max(0, slotsCount - filledSlots.length);
@@ -970,9 +1298,22 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
               return (
                 <div
                   key={team.teamIdx}
-                  className={`dash-card border-2 ${cfg.border} ${cfg.bg} flex flex-col justify-between p-4 space-y-4 transition-all relative overflow-hidden`}
+                  className={`dash-card border-2 ${
+                    isWinnerTeam
+                      ? 'border-amber-400 bg-amber-950/20 shadow-[0_0_35px_rgba(251,191,36,0.35)]'
+                      : isDefeatedTeam
+                      ? 'border-slate-800 bg-slate-950/50 opacity-80'
+                      : `${cfg.border} ${cfg.bg}`
+                  } flex flex-col justify-between p-4 space-y-4 transition-all relative overflow-hidden`}
                 >
-                  {isMyTeam && (
+                  {isWinnerTeam && (
+                    <div className="absolute top-2 left-2 px-2.5 py-0.5 rounded text-[10px] font-mono font-black bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 shadow-md flex items-center gap-1 animate-pulse">
+                      <Trophy className="w-3 h-3" />
+                      <span>الفريق الفائز (Winner)</span>
+                    </div>
+                  )}
+
+                  {!isWinnerTeam && isMyTeam && (
                     <div className="absolute top-2 left-2 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-400 text-slate-950 shadow">
                       فريقك الحالي
                     </div>
@@ -982,7 +1323,7 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
                   <div>
                     <div className="flex items-center justify-between pb-2 border-b border-white/10">
                       <div className="flex items-center gap-2">
-                        <Shield className={`w-5 h-5 ${cfg.text}`} />
+                        <Shield className={`w-5 h-5 ${isWinnerTeam ? 'text-amber-400' : cfg.text}`} />
                         {editingTeamIdx === team.teamIdx ? (
                           <div className="flex items-center gap-1.5">
                             <input
@@ -1013,7 +1354,7 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
                           </div>
                         ) : (
                           <div className="flex items-center gap-1.5">
-                            <h3 className={`font-black text-base ${cfg.text}`}>
+                            <h3 className={`font-black text-base ${isWinnerTeam ? 'text-amber-300' : cfg.text}`}>
                               {team.name}
                             </h3>
                             {isMyTeam && !matchStarted && (
@@ -1029,10 +1370,55 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
                           </div>
                         )}
                       </div>
-                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-bold ${cfg.badge}`}>
-                        {filledSlots.length} / {slotsCount}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {isDefeatedTeam && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/10 text-rose-300 border border-rose-500/20">
+                            خاسر
+                          </span>
+                        )}
+                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-bold ${cfg.badge}`}>
+                          {filledSlots.length} / {slotsCount}
+                        </span>
+                      </div>
                     </div>
+
+                    {/* Team Solves Live Score & Solved Problems */}
+                    {matchStarted && (
+                      <div className="mt-3 p-2.5 rounded-xl bg-slate-900/80 border border-white/10 space-y-1.5 text-xs">
+                        <div className="flex items-center justify-between text-[11px] font-bold">
+                          <span className="text-slate-400 flex items-center gap-1">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                            <span>المسائل المحلولة:</span>
+                          </span>
+                          <span className="font-mono font-black text-cyan-300">
+                            {team.solvesCount || 0} / {activeDuel.problems?.length || activeDuel.problem_count}
+                          </span>
+                        </div>
+                        <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+                          <div
+                            className={`h-full transition-all duration-500 ${
+                              isWinnerTeam ? 'bg-amber-400' : 'bg-gradient-to-r from-cyan-400 to-blue-500'
+                            }`}
+                            style={{
+                              width: `${Math.min(100, (((team.solvesCount || 0) / (activeDuel.problems?.length || activeDuel.problem_count || 1)) * 100))}%`
+                            }}
+                          />
+                        </div>
+                        {team.solves && team.solves.length > 0 && (
+                          <div className="flex flex-wrap gap-1 pt-1">
+                            {team.solves.map((s, sidx) => (
+                              <span
+                                key={sidx}
+                                className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40"
+                                title={`حلت بواسطة ${s.userName} في ${new Date(s.solvedAt).toLocaleTimeString()}`}
+                              >
+                                ✓ {s.problemIndex} ({s.userName})
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     {/* Members List */}
                     <div className="space-y-2.5 mt-3">
@@ -1074,7 +1460,7 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
                           className="p-3 rounded-xl border border-dashed border-white/15 bg-slate-900/30 flex items-center justify-between text-xs"
                         >
                           <span className="text-slate-500 italic text-[11px]">مقعد متاح في الفريق</span>
-                          {!isMyTeam && !matchStarted && (
+                          {!isMyTeam && !matchStarted && !isSpectatorMode && (
                             <button
                               type="button"
                               onClick={() => handleSwitchTeam(team.teamIdx)}
@@ -1089,26 +1475,28 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
                     </div>
                   </div>
 
-                  {/* Team Card Bottom / Copy Direct Team Invite */}
-                  <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[11px]">
-                    <span className="text-slate-500">دعوة مباشرة لهذا الفريق</span>
-                    <button
-                      type="button"
-                      onClick={() => copyToClipboard(`${activeDuel.room_code}?TEAM=${team.teamIdx}`, `team_${team.teamIdx}`)}
-                      className="text-cyan-400 hover:text-cyan-300 font-mono font-bold flex items-center gap-1"
-                      title={`كود الدعوة: ${activeDuel.room_code}?TEAM=${team.teamIdx}`}
-                    >
-                      {copiedCode === `team_${team.teamIdx}` ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                      <span>{copiedCode === `team_${team.teamIdx}` ? 'تم النسخ!' : 'نسخ كود الفريق'}</span>
-                    </button>
-                  </div>
+                  {/* Team Card Bottom / Copy Direct Team Invite (Only before match starts and NOT in spectator mode) */}
+                  {!matchStarted && !isSpectatorMode && (
+                    <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[11px]">
+                      <span className="text-slate-500">دعوة مباشرة لهذا الفريق</span>
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(`${activeDuel.room_code}?TEAM=${team.teamIdx}`, `team_${team.teamIdx}`)}
+                        className="text-cyan-400 hover:text-cyan-300 font-mono font-bold flex items-center gap-1"
+                        title={`كود الدعوة: ${activeDuel.room_code}?TEAM=${team.teamIdx}`}
+                      >
+                        {copiedCode === `team_${team.teamIdx}` ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                        <span>{copiedCode === `team_${team.teamIdx}` ? 'تم النسخ!' : 'نسخ كود الفريق'}</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             })}
           </div>
 
-          {/* READY BUTTON FOR USER (Before Match Start) */}
-          {!matchStarted && (
+          {/* READY BUTTON FOR USER (Before Match Start, only for active players) */}
+          {!matchStarted && !isSpectatorMode && (
             <div className="dash-card p-4 text-center space-y-2">
               <button
                 type="button"
@@ -1279,6 +1667,122 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
               </form>
             </div>
           </div>
+
+          {/* =================================================================
+              VICTORY / DEFEAT CELEBRATION MODAL (WINNER vs LOSER)
+             ================================================================= */}
+          {showResultModal && activeDuel.result === 'completed' && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fadeIn">
+              <div className={`dash-card max-w-lg w-full p-6 sm:p-8 text-center space-y-6 border-2 relative overflow-hidden shadow-2xl ${
+                myTeamIdx === activeDuel.winner_team_idx
+                  ? 'border-emerald-400 shadow-[0_0_60px_rgba(16,185,129,0.35)]'
+                  : myTeamIdx !== -1 && activeDuel.winner_team_idx !== null
+                  ? 'border-rose-500/60 shadow-[0_0_50px_rgba(244,63,94,0.25)]'
+                  : 'border-cyan-400/60 shadow-[0_0_50px_rgba(6,182,212,0.25)]'
+              }`}>
+                {/* Close Button */}
+                <button
+                  type="button"
+                  onClick={() => setShowResultModal(false)}
+                  className="absolute top-4 right-4 p-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-all cursor-pointer"
+                  title="إغلاق"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+
+                {/* Big Icon */}
+                <div className={`w-24 h-24 rounded-full flex items-center justify-center mx-auto shadow-2xl ${
+                  myTeamIdx === activeDuel.winner_team_idx
+                    ? 'bg-gradient-to-tr from-amber-500 via-yellow-400 to-amber-300 text-slate-950 animate-bounce shadow-[0_0_40px_rgba(251,191,36,0.6)]'
+                    : myTeamIdx !== -1 && activeDuel.winner_team_idx !== null
+                    ? 'bg-gradient-to-tr from-rose-600 to-pink-500 text-white shadow-[0_0_30px_rgba(244,63,94,0.4)]'
+                    : 'bg-gradient-to-tr from-cyan-500 to-blue-600 text-white'
+                }`}>
+                  {myTeamIdx === activeDuel.winner_team_idx ? (
+                    <Trophy className="w-12 h-12 text-slate-950" />
+                  ) : myTeamIdx !== -1 && activeDuel.winner_team_idx !== null ? (
+                    <XCircle className="w-12 h-12 text-white" />
+                  ) : (
+                    <Swords className="w-12 h-12 text-white" />
+                  )}
+                </div>
+
+                {/* Titles */}
+                <div className="space-y-2">
+                  <div className={`inline-block px-4 py-1 rounded-full text-xs font-black tracking-wider uppercase border ${
+                    myTeamIdx === activeDuel.winner_team_idx
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
+                      : myTeamIdx !== -1 && activeDuel.winner_team_idx !== null
+                      ? 'bg-rose-500/20 text-rose-300 border-rose-400/50'
+                      : 'bg-cyan-500/20 text-cyan-300 border-cyan-400/50'
+                  }`}>
+                    {myTeamIdx === activeDuel.winner_team_idx
+                      ? '🏆 VICTORY • أنت الفائز!'
+                      : myTeamIdx !== -1 && activeDuel.winner_team_idx !== null
+                      ? '❌ DEFEAT • أنت خاسر في هذا التحدي'
+                      : 'MATCH COMPLETED • انتهت المبارزة'}
+                  </div>
+
+                  <h2 className="text-2xl sm:text-3xl font-black text-white">
+                    {myTeamIdx === activeDuel.winner_team_idx
+                      ? 'ألف مبروك! فريقك حقق الفوز في المبارزة! 🎉'
+                      : myTeamIdx !== -1 && activeDuel.winner_team_idx !== null
+                      ? `هاردلك! فاز فريق "${activeDuel.teams?.[activeDuel.winner_team_idx]?.name || `فريق ${activeDuel.winner_team_idx + 1}`}"`
+                      : activeDuel.winner_team_idx !== null
+                      ? `فاز فريق "${activeDuel.teams?.[activeDuel.winner_team_idx]?.name || `فريق ${activeDuel.winner_team_idx + 1}`}"!`
+                      : 'انتهت المبارزة بالتعادل بين الفرق!'}
+                  </h2>
+
+                  <p className="text-xs sm:text-sm text-slate-300 max-w-sm mx-auto">
+                    {myTeamIdx === activeDuel.winner_team_idx
+                      ? 'أداء رائع وتنسيق متميز بين أعضاء الفريق أثمر عن حل المسائل والفوز بالصدارة!'
+                      : myTeamIdx !== -1 && activeDuel.winner_team_idx !== null
+                      ? 'حظاً أوفر في التحديات القادمة! يمكنك مراجعة مسائل التحدي والاستعداد للمبارزة القادمة.'
+                      : 'شكراً لجميع المشاركين على التنافس والروح الرياضية العالية.'}
+                  </p>
+                </div>
+
+                {/* Team Standings Summary in Modal */}
+                <div className="space-y-2 text-xs text-right">
+                  <div className="text-[11px] font-bold text-slate-400 border-b border-white/10 pb-1 font-mono">
+                    الترتيب النهائي لفرق التحدي:
+                  </div>
+                  {activeDuel.teams?.map((t, tidx) => {
+                    const isWinnerTeam = tidx === activeDuel.winner_team_idx;
+                    return (
+                      <div
+                        key={t.teamIdx}
+                        className={`flex items-center justify-between p-2.5 rounded-xl border ${
+                          isWinnerTeam
+                            ? 'bg-amber-500/15 border-amber-400/50 text-amber-200 font-bold'
+                            : 'bg-slate-900/80 border-white/10 text-slate-300'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-bold text-xs">{isWinnerTeam ? '🥇' : `${tidx + 1}.`}</span>
+                          <span className="font-extrabold text-sm">{t.name}</span>
+                          {tidx === myTeamIdx && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-400 text-slate-950">فريقك</span>
+                          )}
+                        </div>
+                        <div className="font-mono font-black text-sm">
+                          {t.solvesCount || 0} / {activeDuel.problems?.length || activeDuel.problem_count} مسائل
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowResultModal(false)}
+                  className="w-full py-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm border border-slate-600 transition-all cursor-pointer shadow-lg"
+                >
+                  عرض تفاصيل التحدي ولوحة الغرفة
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

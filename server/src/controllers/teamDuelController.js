@@ -106,7 +106,14 @@ class TeamDuelController {
       }
 
       const { roomCode, targetTeamIdx } = req.body;
-      const cleanCode = (roomCode || '').trim().toUpperCase();
+      let cleanCode = (roomCode || '').trim().toUpperCase();
+
+      if (cleanCode.startsWith('SPEC-')) {
+        cleanCode = cleanCode.replace(/^SPEC-/, '');
+        return res.status(400).json({
+          message: 'هذا كود مخصص للمشاهدة فقط. يرجى إدخاله في تبويب "مشاهدة مباراة" لمتابعة التحدي لايف.'
+        });
+      }
 
       const [duels] = await pool.query(
         'SELECT * FROM team_duels WHERE room_code = ? AND result = "in_progress"',
@@ -117,6 +124,13 @@ class TeamDuelController {
       }
 
       const duel = duels[0];
+
+      // If duel has already started, no new players can join
+      if (duel.start_time) {
+        return res.status(400).json({
+          message: 'بدأت المبارزة بالفعل والوقت يعمل! لا يمكن الانضمام كلاعب بعد بدء التحدي، يمكنك استخدام كود المشاهدة فقط لمتابعة المبارزة.'
+        });
+      }
 
       // Check if user is already a member
       const [existing] = await pool.query(
@@ -201,9 +215,10 @@ class TeamDuelController {
   async getTeamDuelDetails(req, res) {
     try {
       const { id } = req.params;
+      const cleanId = String(id).replace(/^SPEC-/i, '').split('?')[0].trim().toUpperCase();
       const [duels] = await pool.query(
         'SELECT * FROM team_duels WHERE id = ? OR room_code = ?',
-        [id, id]
+        [cleanId, cleanId]
       );
 
       if (duels.length === 0) {
@@ -250,6 +265,32 @@ class TeamDuelController {
           isReady: false
         }));
 
+      // Fetch all solves for this duel
+      const [solves] = await pool.query(
+        `SELECT tds.*, u.username, u.display_name
+         FROM team_duel_solves tds
+         JOIN users u ON tds.user_id = u.id
+         WHERE tds.team_duel_id = ?
+         ORDER BY tds.solved_at ASC`,
+        [duel.id]
+      );
+
+      // Solves grouped by team
+      const teamSolvesMap = {};
+      for (let i = 0; i < duel.team_count; i++) teamSolvesMap[i] = [];
+
+      solves.forEach(s => {
+        if (teamSolvesMap[s.team_idx]) {
+          teamSolvesMap[s.team_idx].push({
+            problemIndex: s.problem_index,
+            problemName: s.problem_name,
+            userId: s.user_id,
+            userName: s.display_name || s.username,
+            solvedAt: s.solved_at
+          });
+        }
+      });
+
       // Group members by team index (0 to team_count - 1)
       const teams = [];
       for (let i = 0; i < duel.team_count; i++) {
@@ -257,6 +298,8 @@ class TeamDuelController {
           teamIdx: i,
           name: (customTeamNames[i]) || (DEFAULT_TEAM_NAMES[i] || `Team ${i + 1}`),
           color: TEAM_COLORS[i] || 'cyan',
+          solves: teamSolvesMap[i] || [],
+          solvesCount: (teamSolvesMap[i] || []).length,
           members: members.filter(m => m.team_idx === i).map(m => ({
             id: m.user_id,
             username: m.username,
@@ -272,17 +315,64 @@ class TeamDuelController {
         });
       }
 
+      // Enrich problems with solvedByTeams
+      const enrichedProblems = problems.map(p => {
+        const pIndex = `${p.contestId}${p.index}`.toUpperCase();
+        const solvedByTeams = solves
+          .filter(s => s.problem_index.toUpperCase() === pIndex)
+          .map(s => ({
+            teamIdx: s.team_idx,
+            teamName: customTeamNames[s.team_idx] || DEFAULT_TEAM_NAMES[s.team_idx] || `الفريق ${s.team_idx + 1}`,
+            userId: s.user_id,
+            userName: s.display_name || s.username,
+            solvedAt: s.solved_at
+          }));
+
+        return {
+          ...p,
+          problemIndex: pIndex,
+          solvedByTeams
+        };
+      });
+
       return res.json({
         ...duel,
-        problems,
+        problems: enrichedProblems,
         tags,
         teams,
         waitingPlayers,
-        customTeamNames
+        customTeamNames,
+        allSolves: solves
       });
     } catch (error) {
       console.error('[Get Team Duel Details Error]', error);
       return res.status(500).json({ message: 'فشل جلب تفاصيل مبارزة الفرق', error: error.message });
+    }
+  }
+
+  /**
+   * Check submissions & evaluate winner on demand (manual poll or client interval)
+   */
+  async checkTeamDuelSubmissions(req, res) {
+    try {
+      const { id } = req.params;
+      const cleanId = String(id).replace(/^SPEC-/i, '').split('?')[0].trim().toUpperCase();
+      const [duels] = await pool.query(
+        'SELECT * FROM team_duels WHERE id = ? OR room_code = ?',
+        [cleanId, cleanId]
+      );
+      if (duels.length === 0) return res.status(404).json({ message: 'الغرفة غير موجودة' });
+      const duel = duels[0];
+
+      if (duel.result === 'in_progress' && duel.start_time) {
+        const submissionWatcher = require('../services/submissionWatcher');
+        await submissionWatcher.checkTeamDuelSubmissions(duel);
+      }
+
+      return this.getTeamDuelDetails(req, res);
+    } catch (err) {
+      console.error('[Check Team Duel Submissions Error]', err);
+      return res.status(500).json({ message: 'فشل فحص الحلول', error: err.message });
     }
   }
 
