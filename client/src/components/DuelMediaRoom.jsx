@@ -12,10 +12,8 @@ import {
   Volume2, 
   VolumeX, 
   Radio, 
-  Sparkles,
-  ShieldCheck,
-  User,
-  X
+  Headphones,
+  User
 } from 'lucide-react';
 import { Room, RoomEvent, VideoPresets } from 'livekit-client';
 import api from '../services/api';
@@ -38,6 +36,8 @@ export default function DuelMediaRoom({
   const [isCameraOn, setIsCameraOn] = useState(false);
   const [isMicOn, setIsMicOn] = useState(false);
   const [isScreenShareOn, setIsScreenShareOn] = useState(false);
+  const [isLoopbackOn, setIsLoopbackOn] = useState(false); // Self-test mic loopback
+  const [micLevel, setMicLevel] = useState(0);             // 0 - 100 live mic input meter
   const [isExpanded, setIsExpanded] = useState(true);
   const [theaterTile, setTheaterTile] = useState(null); // 'local' | 'remote' | null
   const [remoteMediaState, setRemoteMediaState] = useState({
@@ -47,19 +47,34 @@ export default function DuelMediaRoom({
   });
   const [mediaError, setMediaError] = useState(null);
 
+  // Refs to avoid stale closures in WebRTC callbacks
+  const remoteMicOnRef = useRef(false);
+  const localStateRef = useRef({ isCameraOn: false, isMicOn: false, isScreenShareOn: false });
+  useEffect(() => {
+    localStateRef.current = { isCameraOn, isMicOn, isScreenShareOn };
+  }, [isCameraOn, isMicOn, isScreenShareOn]);
+
   // LiveKit Refs
   const lkRoomRef = useRef(null);
 
   // Native WebRTC Fallback Refs
   const pcRef = useRef(null);
+  const pendingCandidatesRef = useRef([]);
+  const audioSenderRef = useRef(null);
+  const videoSenderRef = useRef(null);
   const localStreamRef = useRef(null);      // camera stream
   const localAudioStreamRef = useRef(null); // mic-only stream
   const localScreenStreamRef = useRef(null);
 
-  // Video element refs — in-tile (small)
+  // Web Audio API analyser refs for live mic level indicator
+  const audioContextRef = useRef(null);
+  const analyserIntervalRef = useRef(null);
+
+  // Video & Audio element refs — in-tile (small)
   const localVideoRef = useRef(null);
   const remoteVideoRef = useRef(null);
   const remoteAudioRef = useRef(null);
+  const loopbackAudioRef = useRef(null);
 
   // Theater video refs — rendered via Portal into document.body
   const localTheaterRef = useRef(null);
@@ -67,15 +82,32 @@ export default function DuelMediaRoom({
 
   const opponentName = opponent?.display_name || opponent?.username || 'المنافس';
 
-  // Guarantee remote audio element is MUTED whenever opponent's mic is off
+  // Sync remoteAudioRef mute state whenever remoteMediaState.isMicOn changes
   useEffect(() => {
+    remoteMicOnRef.current = remoteMediaState.isMicOn;
     if (remoteAudioRef.current) {
       remoteAudioRef.current.muted = !remoteMediaState.isMicOn;
-      if (remoteMediaState.isMicOn) {
+      remoteAudioRef.current.volume = 1.0;
+      if (remoteMediaState.isMicOn && remoteAudioRef.current.srcObject) {
         remoteAudioRef.current.play().catch(() => {});
       }
     }
   }, [remoteMediaState.isMicOn]);
+
+  // Sync loopback self-test audio
+  useEffect(() => {
+    if (loopbackAudioRef.current) {
+      if (isMicOn && isLoopbackOn && localAudioStreamRef.current) {
+        loopbackAudioRef.current.srcObject = localAudioStreamRef.current;
+        loopbackAudioRef.current.muted = false;
+        loopbackAudioRef.current.volume = 1.0;
+        loopbackAudioRef.current.play().catch(() => {});
+      } else {
+        loopbackAudioRef.current.muted = true;
+        loopbackAudioRef.current.srcObject = null;
+      }
+    }
+  }, [isMicOn, isLoopbackOn]);
 
   // ESC key to close theater mode
   useEffect(() => {
@@ -86,9 +118,79 @@ export default function DuelMediaRoom({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  // Start / Stop Web Audio API Mic Level Meter
+  const startMicAnalyser = (stream) => {
+    stopMicAnalyser();
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.6;
+      source.connect(analyser);
+
+      const dataArray = new Uint8Array(analyser.frequencyBinCount);
+      audioContextRef.current = ctx;
+
+      analyserIntervalRef.current = setInterval(() => {
+        analyser.getByteFrequencyData(dataArray);
+        let sum = 0;
+        for (let i = 0; i < dataArray.length; i++) {
+          sum += dataArray[i];
+        }
+        const avg = sum / dataArray.length;
+        const normalized = Math.min(100, Math.round((avg / 90) * 100));
+        setMicLevel(normalized);
+      }, 80);
+    } catch (e) {
+      // Ignore audio context errors
+    }
+  };
+
+  const stopMicAnalyser = () => {
+    if (analyserIntervalRef.current) {
+      clearInterval(analyserIntervalRef.current);
+      analyserIntervalRef.current = null;
+    }
+    if (audioContextRef.current) {
+      audioContextRef.current.close().catch(() => {});
+      audioContextRef.current = null;
+    }
+    setMicLevel(0);
+  };
+
+  // Helper to create & send a WebRTC Offer
+  const sendWebRtcOffer = async () => {
+    if (!pcRef.current) return;
+    try {
+      const offer = await pcRef.current.createOffer({
+        offerToReceiveAudio: true,
+        offerToReceiveVideo: true
+      });
+      await pcRef.current.setLocalDescription(offer);
+      socket.emit('media_signal', {
+        roomId: matchId,
+        signal: pcRef.current.localDescription,
+        type: 'offer'
+      });
+    } catch (e) {
+      console.warn('[WebRTC CreateOffer Error]', e);
+    }
+  };
+
   // 1. Initialize LiveKit or WebRTC connection on mount
   useEffect(() => {
     let isMounted = true;
+
+    // Join dedicated socket media room so signaling works in both 1v1 and Team Duels
+    if (matchId) {
+      socket.emit('join_media_room', { roomId: matchId, userId: user?.id });
+    }
 
     async function initMedia() {
       try {
@@ -117,11 +219,14 @@ export default function DuelMediaRoom({
               }
               setRemoteMediaState(prev => ({ ...prev, isCameraOn: true }));
             } else if (track.kind === 'audio') {
+              remoteMicOnRef.current = true;
+              setRemoteMediaState(prev => ({ ...prev, isMicOn: true }));
               if (remoteAudioRef.current) {
                 track.attach(remoteAudioRef.current);
-                remoteAudioRef.current.muted = !remoteMediaState.isMicOn;
+                remoteAudioRef.current.muted = false;
+                remoteAudioRef.current.volume = 1.0;
+                remoteAudioRef.current.play().catch(() => {});
               }
-              setRemoteMediaState(prev => ({ ...prev, isMicOn: true }));
             }
           });
 
@@ -130,6 +235,7 @@ export default function DuelMediaRoom({
             if (track.kind === 'video') {
               setRemoteMediaState(prev => ({ ...prev, isCameraOn: false, isScreenShareOn: false }));
             } else if (track.kind === 'audio') {
+              remoteMicOnRef.current = false;
               setRemoteMediaState(prev => ({ ...prev, isMicOn: false }));
             }
           });
@@ -161,33 +267,47 @@ export default function DuelMediaRoom({
 
   // 2. Native WebRTC P2P setup
   const initWebRtcP2P = () => {
+    if (pcRef.current) {
+      try { pcRef.current.close(); } catch (e) {}
+    }
+
     const pc = new RTCPeerConnection({
       iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
-        { urls: 'stun:stun1.l.google.com:19302' }
+        { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'stun:stun2.l.google.com:19302' }
       ]
     });
     pcRef.current = pc;
 
     pc.ontrack = (event) => {
-      const [remoteStream] = event.streams;
-      if (!remoteStream) return;
+      const track = event.track;
+      if (!track) return;
 
-      const hasVideo = remoteStream.getVideoTracks().length > 0;
-      const hasAudio = remoteStream.getAudioTracks().length > 0;
-
-      if (hasVideo && remoteVideoRef.current) {
-        remoteVideoRef.current.srcObject = remoteStream;
-        setRemoteMediaState(prev => ({ ...prev, isCameraOn: true }));
+      if (track.kind === 'video') {
+        const videoStream = new MediaStream([track]);
+        if (remoteVideoRef.current) {
+          remoteVideoRef.current.srcObject = videoStream;
+          remoteVideoRef.current.play().catch(() => {});
+        }
         if (remoteTheaterRef.current) {
-          remoteTheaterRef.current.srcObject = remoteStream;
+          remoteTheaterRef.current.srcObject = videoStream;
           remoteTheaterRef.current.play().catch(() => {});
         }
-      }
-      if (hasAudio && remoteAudioRef.current) {
-        remoteAudioRef.current.srcObject = remoteStream;
-        remoteAudioRef.current.muted = !remoteMediaState.isMicOn;
-        remoteAudioRef.current.play().catch(() => {});
+        setRemoteMediaState(prev => ({ ...prev, isCameraOn: true }));
+      } else if (track.kind === 'audio') {
+        const audioStream = new MediaStream([track]);
+        remoteMicOnRef.current = true;
+        setRemoteMediaState(prev => ({ ...prev, isMicOn: true }));
+
+        if (remoteAudioRef.current) {
+          remoteAudioRef.current.srcObject = audioStream;
+          remoteAudioRef.current.muted = false;
+          remoteAudioRef.current.volume = 1.0;
+          remoteAudioRef.current.play().catch((err) => {
+            console.warn('[Remote Audio Autoplay Note]', err.message);
+          });
+        }
       }
     };
 
@@ -202,24 +322,55 @@ export default function DuelMediaRoom({
     };
   };
 
+  // Flush queued ICE candidates after remoteDescription is set
+  const flushPendingCandidates = async () => {
+    if (!pcRef.current || !pcRef.current.remoteDescription) return;
+    while (pendingCandidatesRef.current.length > 0) {
+      const candidate = pendingCandidatesRef.current.shift();
+      try {
+        await pcRef.current.addIceCandidate(new RTCIceCandidate(candidate));
+      } catch (e) {
+        console.warn('[ICE Candidate Flush Warning]', e);
+      }
+    }
+  };
+
   // 3. Socket event listeners
   useEffect(() => {
-    const onMediaSignal = async ({ signal, type }) => {
-      if (provider !== 'webrtc' || !pcRef.current) return;
+    const onMediaSignal = async ({ senderId, signal, type }) => {
+      if (senderId && user?.id && Number(senderId) === Number(user.id)) return;
+      if (provider !== 'webrtc') return;
+      if (!pcRef.current) initWebRtcP2P();
+
+      const pc = pcRef.current;
       try {
         if (type === 'offer') {
-          await pcRef.current.setRemoteDescription(new RTCSessionDescription(signal));
-          const answer = await pcRef.current.createAnswer();
-          await pcRef.current.setLocalDescription(answer);
+          if (pc.signalingState !== 'stable') {
+            try {
+              await pc.setLocalDescription({ type: 'rollback' });
+            } catch (e) {}
+          }
+          await pc.setRemoteDescription(new RTCSessionDescription(signal));
+          await flushPendingCandidates();
+
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
           socket.emit('media_signal', {
             roomId: matchId,
-            signal: answer,
+            signal: pc.localDescription,
             type: 'answer'
           });
         } else if (type === 'answer') {
-          await pcRef.current.setRemoteDescription(new RTCSessionDescription(signal));
+          if (pc.signalingState === 'have-local-offer') {
+            await pc.setRemoteDescription(new RTCSessionDescription(signal));
+            await flushPendingCandidates();
+          }
         } else if (type === 'candidate') {
-          await pcRef.current.addIceCandidate(new RTCIceCandidate(signal));
+          if (pc.remoteDescription && pc.remoteDescription.type) {
+            await pc.addIceCandidate(new RTCIceCandidate(signal));
+          } else {
+            pendingCandidatesRef.current.push(signal);
+          }
         }
       } catch (e) {
         console.warn('[WebRTC Signal Error]', e);
@@ -227,8 +378,9 @@ export default function DuelMediaRoom({
     };
 
     const onMediaStateUpdated = ({ userId, isCameraOn: cam, isMicOn: mic, isScreenShareOn: scr }) => {
-      if (userId !== user?.id) {
+      if (Number(userId) !== Number(user?.id)) {
         const nextMic = Boolean(mic);
+        remoteMicOnRef.current = nextMic;
         setRemoteMediaState({
           isCameraOn: Boolean(cam),
           isMicOn: nextMic,
@@ -236,16 +388,38 @@ export default function DuelMediaRoom({
         });
         if (remoteAudioRef.current) {
           remoteAudioRef.current.muted = !nextMic;
+          if (nextMic && remoteAudioRef.current.srcObject) {
+            remoteAudioRef.current.play().catch(() => {});
+          }
+        }
+      }
+    };
+
+    const onPeerJoinedMedia = async ({ userId }) => {
+      if (Number(userId) === Number(user?.id)) return;
+      const { isCameraOn: cam, isMicOn: mic, isScreenShareOn: scr } = localStateRef.current;
+      if (cam || mic || scr) {
+        socket.emit('media_state_changed', {
+          roomId: matchId,
+          userId: user?.id,
+          isCameraOn: cam,
+          isMicOn: mic,
+          isScreenShareOn: scr
+        });
+        if (provider === 'webrtc' && pcRef.current) {
+          await sendWebRtcOffer();
         }
       }
     };
 
     socket.on('media_signal', onMediaSignal);
     socket.on('media_state_updated', onMediaStateUpdated);
+    socket.on('peer_joined_media', onPeerJoinedMedia);
 
     return () => {
       socket.off('media_signal', onMediaSignal);
       socket.off('media_state_updated', onMediaStateUpdated);
+      socket.off('peer_joined_media', onPeerJoinedMedia);
     };
   }, [matchId, user?.id, provider]);
 
@@ -266,6 +440,7 @@ export default function DuelMediaRoom({
           }
         }
       } else {
+        if (!pcRef.current) initWebRtcP2P();
         if (nextState) {
           const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
           localStreamRef.current = stream;
@@ -279,34 +454,24 @@ export default function DuelMediaRoom({
             localTheaterRef.current.play().catch(() => {});
           }
 
-          stream.getVideoTracks().forEach(track => {
-            if (pcRef.current) {
-              const senders = pcRef.current.getSenders();
-              const videoSender = senders.find(s => s.track?.kind === 'video');
-              if (videoSender) {
-                videoSender.replaceTrack(track);
-              } else {
-                pcRef.current.addTrack(track, stream);
-              }
+          const videoTrack = stream.getVideoTracks()[0];
+          if (videoTrack && pcRef.current) {
+            if (videoSenderRef.current) {
+              await videoSenderRef.current.replaceTrack(videoTrack);
+            } else {
+              videoSenderRef.current = pcRef.current.addTrack(videoTrack, stream);
             }
-          });
-
-          if (pcRef.current) {
-            const offer = await pcRef.current.createOffer();
-            await pcRef.current.setLocalDescription(offer);
-            socket.emit('media_signal', { roomId: matchId, signal: offer, type: 'offer' });
+            await sendWebRtcOffer();
           }
         } else {
           localStreamRef.current?.getVideoTracks().forEach(track => {
             track.enabled = false;
             track.stop();
-            if (pcRef.current) {
-              const senders = pcRef.current.getSenders();
-              const videoSender = senders.find(s => s.track === track);
-              if (videoSender) pcRef.current.removeTrack(videoSender);
-            }
           });
           localStreamRef.current = null;
+          if (videoSenderRef.current) {
+            await videoSenderRef.current.replaceTrack(null).catch(() => {});
+          }
           if (localVideoRef.current) localVideoRef.current.srcObject = null;
           if (localTheaterRef.current) localTheaterRef.current.srcObject = null;
           if (theaterTile === 'local' && !isScreenShareOn) setTheaterTile(null);
@@ -332,40 +497,62 @@ export default function DuelMediaRoom({
     setMediaError(null);
     const nextState = !isMicOn;
     try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setMediaError('المتصفح يمنع الوصول للميكروفون على الروابط غير المشفرة (HTTP). استخدم localhost أو HTTPS.');
+        return;
+      }
+
       if (provider === 'livekit' && lkRoomRef.current) {
         await lkRoomRef.current.localParticipant.setMicrophoneEnabled(nextState);
-      } else {
         if (nextState) {
-          const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          const audioStream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+            video: false
+          });
           localAudioStreamRef.current = audioStream;
+          startMicAnalyser(audioStream);
+        } else {
+          stopMicAnalyser();
+          localAudioStreamRef.current?.getTracks().forEach(t => t.stop());
+          localAudioStreamRef.current = null;
+          setIsLoopbackOn(false);
+        }
+      } else {
+        if (!pcRef.current) initWebRtcP2P();
+
+        if (nextState) {
+          const audioStream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true
+            },
+            video: false
+          });
+          localAudioStreamRef.current = audioStream;
+          startMicAnalyser(audioStream);
 
           const audioTrack = audioStream.getAudioTracks()[0];
-          if (pcRef.current) {
-            const senders = pcRef.current.getSenders();
-            const audioSender = senders.find(s => s.track?.kind === 'audio');
-            if (audioSender) {
-              audioSender.replaceTrack(audioTrack);
+          if (audioTrack && pcRef.current) {
+            audioTrack.enabled = true;
+            if (audioSenderRef.current) {
+              await audioSenderRef.current.replaceTrack(audioTrack);
             } else {
-              pcRef.current.addTrack(audioTrack, audioStream);
+              audioSenderRef.current = pcRef.current.addTrack(audioTrack, audioStream);
             }
-          }
-
-          if (pcRef.current) {
-            const offer = await pcRef.current.createOffer();
-            await pcRef.current.setLocalDescription(offer);
-            socket.emit('media_signal', { roomId: matchId, signal: offer, type: 'offer' });
+            await sendWebRtcOffer();
           }
         } else {
+          stopMicAnalyser();
+          setIsLoopbackOn(false);
           localAudioStreamRef.current?.getAudioTracks().forEach(track => {
             track.enabled = false;
             track.stop();
           });
           localAudioStreamRef.current = null;
 
-          if (pcRef.current) {
-            const senders = pcRef.current.getSenders();
-            const audioSender = senders.find(s => s.track?.kind === 'audio');
-            if (audioSender) pcRef.current.removeTrack(audioSender);
+          if (audioSenderRef.current) {
+            await audioSenderRef.current.replaceTrack(null).catch(() => {});
           }
         }
       }
@@ -380,7 +567,7 @@ export default function DuelMediaRoom({
       });
     } catch (err) {
       console.error('[Mic Error]', err);
-      setMediaError('تعذر الوصول للميكروفون. تأكد من إعدادات الصوت.');
+      setMediaError('تعذر الوصول للميكروفون. تأكد من توصيل المايك ومنح الإذن للمتصفح.');
     }
   };
 
@@ -393,6 +580,7 @@ export default function DuelMediaRoom({
         if (provider === 'livekit' && lkRoomRef.current) {
           await lkRoomRef.current.localParticipant.setScreenShareEnabled(true);
         } else {
+          if (!pcRef.current) initWebRtcP2P();
           const screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
           localScreenStreamRef.current = screenStream;
 
@@ -405,34 +593,28 @@ export default function DuelMediaRoom({
             localTheaterRef.current.play().catch(() => {});
           }
 
-          screenStream.getVideoTracks()[0].onended = () => {
-            setIsScreenShareOn(false);
-            if (theaterTile === 'local' && !isCameraOn) setTheaterTile(null);
-            socket.emit('media_state_changed', {
-              roomId: matchId,
-              userId: user?.id,
-              isCameraOn,
-              isMicOn,
-              isScreenShareOn: false
-            });
-          };
+          const screenTrack = screenStream.getVideoTracks()[0];
+          if (screenTrack) {
+            screenTrack.onended = () => {
+              setIsScreenShareOn(false);
+              if (theaterTile === 'local' && !isCameraOn) setTheaterTile(null);
+              socket.emit('media_state_changed', {
+                roomId: matchId,
+                userId: user?.id,
+                isCameraOn,
+                isMicOn,
+                isScreenShareOn: false
+              });
+            };
 
-          screenStream.getTracks().forEach(track => {
             if (pcRef.current) {
-              const senders = pcRef.current.getSenders();
-              const existingSender = senders.find(s => s.track?.kind === track.kind);
-              if (existingSender) {
-                existingSender.replaceTrack(track);
+              if (videoSenderRef.current) {
+                await videoSenderRef.current.replaceTrack(screenTrack);
               } else {
-                pcRef.current.addTrack(track, screenStream);
+                videoSenderRef.current = pcRef.current.addTrack(screenTrack, screenStream);
               }
+              await sendWebRtcOffer();
             }
-          });
-
-          if (pcRef.current) {
-            const offer = await pcRef.current.createOffer();
-            await pcRef.current.setLocalDescription(offer);
-            socket.emit('media_signal', { roomId: matchId, signal: offer, type: 'offer' });
           }
         }
       } else {
@@ -449,8 +631,15 @@ export default function DuelMediaRoom({
           if (isCameraOn && localStreamRef.current && localVideoRef.current) {
             localVideoRef.current.srcObject = localStreamRef.current;
             localVideoRef.current.play().catch(() => {});
-          } else if (localVideoRef.current) {
-            localVideoRef.current.srcObject = null;
+            const camTrack = localStreamRef.current.getVideoTracks()[0];
+            if (camTrack && videoSenderRef.current) {
+              await videoSenderRef.current.replaceTrack(camTrack).catch(() => {});
+            }
+          } else {
+            if (localVideoRef.current) localVideoRef.current.srcObject = null;
+            if (videoSenderRef.current) {
+              await videoSenderRef.current.replaceTrack(null).catch(() => {});
+            }
           }
           if (theaterTile === 'local' && !isCameraOn) setTheaterTile(null);
         }
@@ -472,6 +661,7 @@ export default function DuelMediaRoom({
 
   const cleanupMedia = () => {
     try {
+      stopMicAnalyser();
       lkRoomRef.current?.disconnect();
       pcRef.current?.close();
       localStreamRef.current?.getTracks().forEach(t => t.stop());
@@ -624,9 +814,11 @@ export default function DuelMediaRoom({
       <div className="rounded-2xl border border-cyan-500/25 bg-[#070b16]/95 backdrop-blur-xl p-3 sm:p-4 shadow-[0_0_30px_rgba(6,182,212,0.12)] transition-all">
         {/* Dedicated Audio Element for Remote Sound — autoPlay & synced with remote mic state */}
         <audio ref={remoteAudioRef} autoPlay playsInline />
+        {/* Optional Loopback Audio Element for Self-Testing Microphone */}
+        <audio ref={loopbackAudioRef} autoPlay playsInline muted={!isLoopbackOn} />
 
         {/* Header bar */}
-        <div className="flex items-center justify-between gap-3 pb-3 border-b border-white/10">
+        <div className="flex items-center justify-between gap-3 pb-3 border-b border-white/10 flex-wrap">
           <div className="flex items-center gap-2.5">
             <div className="relative flex items-center justify-center w-8 h-8 rounded-lg bg-cyan-500/10 border border-cyan-400/30 text-cyan-400">
               <Radio className="w-4 h-4 animate-pulse" />
@@ -647,20 +839,42 @@ export default function DuelMediaRoom({
           </div>
 
           {/* Action Controls */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            {/* Mic Button */}
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+            {/* Mic Button with Live Voice Level Bar */}
             <button
               onClick={toggleMicrophone}
               title={isMicOn ? 'كتم الميكروفون' : 'تشغيل الميكروفون'}
-              className={`p-2 sm:px-3 sm:py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border shadow-sm ${
+              className={`relative overflow-hidden p-2 sm:px-3 sm:py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border shadow-sm ${
                 isMicOn
                   ? 'bg-emerald-500/15 border-emerald-400 text-emerald-300 hover:bg-emerald-500/25'
                   : 'bg-slate-800/80 border-white/10 text-slate-400 hover:text-white hover:bg-slate-700/80'
               }`}
             >
-              {isMicOn ? <Mic className="w-4 h-4 text-emerald-400" /> : <MicOff className="w-4 h-4" />}
+              {isMicOn && (
+                <span
+                  className="absolute bottom-0 left-0 h-1 bg-emerald-400 transition-all duration-75"
+                  style={{ width: `${Math.max(8, micLevel)}%` }}
+                />
+              )}
+              {isMicOn ? <Mic className="w-4 h-4 text-emerald-400 animate-pulse" /> : <MicOff className="w-4 h-4" />}
               <span className="hidden sm:inline">{isMicOn ? 'المايك شغال' : 'تشغيل المايك'}</span>
             </button>
+
+            {/* Self-Test (Loopback) Button when Mic is On */}
+            {isMicOn && (
+              <button
+                onClick={() => setIsLoopbackOn(prev => !prev)}
+                title="سماع صوتي لاختبار المايكروفون"
+                className={`p-2 sm:px-2.5 sm:py-2 rounded-xl text-[11px] font-bold transition-all flex items-center gap-1 border ${
+                  isLoopbackOn
+                    ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                    : 'bg-slate-800/80 border-white/10 text-slate-400 hover:text-white'
+                }`}
+              >
+                <Headphones className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">{isLoopbackOn ? 'إيقاف سماع صوتي' : 'اختبار صوتي'}</span>
+              </button>
+            )}
 
             {/* Camera Button */}
             <button
@@ -727,19 +941,28 @@ export default function DuelMediaRoom({
 
               {(!isCameraOn && !isScreenShareOn) && (
                 <div className="flex flex-col items-center justify-center p-4 text-center">
-                  <div className={`w-12 h-12 rounded-full bg-cyan-500/10 border flex items-center justify-center mb-2 transition-all ${
-                    isMicOn ? 'border-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.3)] animate-pulse' : 'border-cyan-500/30'
-                  }`}>
+                  <div
+                    className={`w-12 h-12 rounded-full bg-cyan-500/10 border flex items-center justify-center mb-2 transition-all ${
+                      isMicOn ? 'border-emerald-400 shadow-[0_0_20px_rgba(16,185,129,0.45)]' : 'border-cyan-500/30'
+                    }`}
+                    style={
+                      isMicOn
+                        ? { transform: `scale(${1 + Math.min(0.28, micLevel / 300)})` }
+                        : undefined
+                    }
+                  >
                     <User className="w-6 h-6 text-cyan-300" />
                   </div>
                   <span className="text-xs font-bold text-white">أنت ({user?.display_name || user?.username})</span>
-                  <span className="text-[10px] text-slate-500 mt-0.5">الكاميرا ومشاركة الشاشة مغلقة</span>
+                  <span className="text-[10px] text-slate-500 mt-0.5">
+                    {isMicOn ? `الميكروفون نشط • مستوى الصوت ${micLevel}%` : 'الكاميرا ومشاركة الشاشة مغلقة'}
+                  </span>
                 </div>
               )}
 
               {/* Status badge */}
               <div className="absolute bottom-2 left-2 flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-md text-[10px] font-mono border border-white/10 text-white z-10">
-                <span className="w-2 h-2 rounded-full bg-cyan-400" />
+                <span className={`w-2 h-2 rounded-full ${isMicOn ? 'bg-emerald-400 animate-ping' : 'bg-cyan-400'}`} />
                 <span>أنت {isScreenShareOn ? '(مشاركة الشاشة)' : (isCameraOn ? '(الكاميرا)' : '')}</span>
                 {isMicOn ? <Mic className="w-3 h-3 text-emerald-400" /> : <MicOff className="w-3 h-3 text-slate-500" />}
               </div>
@@ -776,7 +999,9 @@ export default function DuelMediaRoom({
                   </div>
                   <span className="text-xs font-bold text-white">{opponentName}</span>
                   <span className="text-[10px] text-slate-500 mt-0.5">
-                    {opponent ? 'الكاميرا ومشاركة الشاشة مقفولة' : 'في انتظار دخول الخصم...'}
+                    {opponent
+                      ? (remoteMediaState.isMicOn ? 'يتحدث الآن 🎙️' : 'الكاميرا ومشاركة الشاشة مقفولة')
+                      : 'في انتظار دخول الخصم...'}
                   </span>
                 </div>
               )}

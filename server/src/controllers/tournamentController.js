@@ -239,7 +239,7 @@ class TournamentController {
         return res.status(400).json({ message: 'اسم البطولة مطلوب.' });
       }
 
-      const validSizes = [4, 8, 16, 32, 64];
+      const validSizes = [4, 6, 8, 10, 12, 16, 32, 64];
       const parsedSize = parseInt(field_size, 10);
       const chosenSize = validSizes.includes(parsedSize) ? parsedSize : 16;
 

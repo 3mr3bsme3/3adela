@@ -260,6 +260,8 @@ export default function TournamentsPage({ user, onRequireLogin, onRequireVerific
     if (size === 64) return 'خروج المغلوب • دور الـ 64 (64 متسابق)';
     if (size === 32) return 'خروج المغلوب • دور الـ 32 (32 متسابق)';
     if (size === 16) return 'خروج المغلوب • دور الـ 16 (16 متسابق)';
+    if (size === 8) return 'خروج المغلوب • دور الـ 8 (8 متسابقين)';
+    if (size === 4) return 'خروج المغلوب • نصف النهائي (4 متسابقين)';
     return `خروج المغلوب (${size} متسابقين)`;
   };
 
@@ -1116,7 +1118,8 @@ export default function TournamentsPage({ user, onRequireLogin, onRequireVerific
                       </>
                     ) : (
                       <>
-                        <option value={8}>دور الـ 8 (Quarter-Finals) • تجربة سريعة</option>
+                        <option value={4}>نصف النهائي (Semi-Finals) • 4 متسابقين</option>
+                        <option value={8}>دور الـ 8 (Quarter-Finals) • 8 متسابقين</option>
                         <option value={16}>دور الـ 16 (Round of 16) • 16 متسابق</option>
                         <option value={32}>دور الـ 32 (Round of 32) • 32 متسابق</option>
                         <option value={64}>دور الـ 64 (Round of 64) • 64 متسابق كبار</option>

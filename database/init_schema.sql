@@ -38,6 +38,9 @@ CREATE TABLE users (
     -- Internal 3adela Duel Rating & RPG Progression
     duel_rating INT DEFAULT 1200,
     peak_duel_rating INT DEFAULT 1200,
+    ranked_points INT DEFAULT 0,
+    ranked_wins INT DEFAULT 0,
+    ranked_losses INT DEFAULT 0,
     xp BIGINT UNSIGNED DEFAULT 0,
     level INT UNSIGNED DEFAULT 1,
     coins INT UNSIGNED DEFAULT 100,
@@ -661,6 +664,8 @@ INSERT INTO matches (
 -- -----------------------------------------------------------------------------
 -- 15. TEAM DUELS & MULTI-TEAM ROOMS (Team vs Team CP Battles)
 -- -----------------------------------------------------------------------------
+DROP TABLE IF EXISTS team_duel_submissions;
+DROP TABLE IF EXISTS team_duel_solves;
 DROP TABLE IF EXISTS team_duel_messages;
 DROP TABLE IF EXISTS team_duel_members;
 DROP TABLE IF EXISTS team_duels;
@@ -709,6 +714,38 @@ CREATE TABLE team_duel_messages (
     message TEXT NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (team_duel_id) REFERENCES team_duels(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE team_duel_solves (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    team_duel_id BIGINT UNSIGNED NOT NULL,
+    team_idx INT NOT NULL,
+    user_id BIGINT UNSIGNED NOT NULL,
+    problem_index VARCHAR(50) NOT NULL,
+    problem_name VARCHAR(150) NOT NULL,
+    cf_submission_id BIGINT UNSIGNED NOT NULL,
+    solved_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_team_problem (team_duel_id, team_idx, problem_index),
+    FOREIGN KEY (team_duel_id) REFERENCES team_duels(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE team_duel_submissions (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    team_duel_id BIGINT UNSIGNED NOT NULL,
+    team_idx INT NOT NULL,
+    user_id BIGINT UNSIGNED NOT NULL,
+    cf_submission_id BIGINT UNSIGNED NOT NULL UNIQUE,
+    problem_index VARCHAR(50) NOT NULL,
+    problem_name VARCHAR(150) NOT NULL,
+    verdict VARCHAR(50) NOT NULL,
+    passed_test_count INT DEFAULT 0,
+    time_consumed_ms INT DEFAULT 0,
+    memory_consumed_bytes BIGINT DEFAULT 0,
+    submitted_at TIMESTAMP NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (team_duel_id) REFERENCES team_duels(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- =============================================================================
