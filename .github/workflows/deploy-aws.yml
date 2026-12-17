@@ -1,0 +1,83 @@
+name: Deploy 3adela to AWS (ECR + ECS)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+env:
+  AWS_REGION: eu-north-1
+  ECR_REPOSITORY: 3adela-app
+  ECS_CLUSTER: 3adela-cluster
+  ECS_SERVICE: 3adela-app-service
+  ALB_HEALTH_URL: http://3adela-alb-340687138.eu-north-1.elb.amazonaws.com/api/health
+
+jobs:
+  build-and-deploy:
+    name: Build Docker Image, Push to ECR & Deploy to ECS
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push Docker image to Amazon ECR
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker build -f Dockerfile \
+            -t $ECR_REGISTRY/$ECR_REPOSITORY:latest \
+            -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG .
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+
+      - name: Deploy new image to Amazon ECS
+        run: |
+          OLD_TASKS=$(aws ecs list-tasks \
+            --cluster $ECS_CLUSTER \
+            --service-name $ECS_SERVICE \
+            --desired-status RUNNING \
+            --query "taskArns[]" \
+            --output text)
+
+          aws ecs update-service \
+            --cluster $ECS_CLUSTER \
+            --service $ECS_SERVICE \
+            --force-new-deployment \
+            --output text --query "service.serviceName"
+
+          # On single Free-Tier EC2 host with static port 5000, stop old task so new task binds port 5000 immediately
+          for TASK in $OLD_TASKS; do
+            if [ -n "$TASK" ] && [ "$TASK" != "None" ]; then
+              echo "Stopping previous task: $TASK"
+              aws ecs stop-task --cluster $ECS_CLUSTER --task "$TASK" --reason "CI/CD rolling update (${GITHUB_SHA:0:7})" >/dev/null
+            fi
+          done
+
+      - name: Verify live ALB health check
+        run: |
+          echo "Waiting for ECS task to become healthy behind ALB..."
+          for i in $(seq 1 24); do
+            sleep 5
+            if curl -fsS "$ALB_HEALTH_URL" | grep -q '"healthy"'; then
+              echo "✅ Deployment verified healthy!"
+              curl -fsS "$ALB_HEALTH_URL"
+              exit 0
+            fi
+            echo "Attempt $i/24: waiting for ALB target health..."
+          done
+          echo "❌ Timed out waiting for ALB health check"
+          exit 1
