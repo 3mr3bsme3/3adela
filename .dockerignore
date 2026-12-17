@@ -1,0 +1,13 @@
+node_modules
+client/node_modules
+server/node_modules
+.git
+.gitignore
+ai/.venv
+ai/data
+*.pem
+*.pdf
+*.parquet
+.env
+server/.env
+client/.env

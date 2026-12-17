@@ -14,6 +14,8 @@ router.post('/:id/start', authMiddleware, duelController.startMatch);
 router.put('/:id/settings', authMiddleware, duelController.updateDuelSettings);
 router.post('/:id/leave', authMiddleware, duelController.leaveOrCancelDuel);
 router.post('/:id/poll', duelController.checkDuelSubmissions);
+router.post('/fairplay/analyze', duelController.analyzeCodeStandalone);
+router.post('/:id/fairplay-check', authMiddleware, duelController.fairPlayCheckDuel);
 router.get('/:id/livekit-token', authMiddleware, (req, res) => duelController.getLivekitToken(req, res));
 
 module.exports = router;

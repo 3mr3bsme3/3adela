@@ -4,6 +4,7 @@ import api from '../services/api';
 import socket from '../services/socket';
 import CfVerificationPrompt from '../components/CfVerificationPrompt';
 import CopyButton from '../components/CopyButton';
+import FairPlayPanel from '../components/FairPlayPanel';
 
 // ---- Medal Component ----
 function MedalBadge({ rank }) {
@@ -87,6 +88,7 @@ export default function RankedDuelPage({ user, onRequireLogin, onRequireVerifica
   const [searchStatus, setSearchStatus] = useState('');
   const [activeDuel, setActiveDuel] = useState(null);
   const [matchResult, setMatchResult] = useState(null);
+  const [rankedFpAlert, setRankedFpAlert] = useState(null);
 
   const socketRef = useRef(socket);
   const searchTimerRef = useRef(null);
@@ -172,10 +174,15 @@ export default function RankedDuelPage({ user, onRequireLogin, onRequireVerifica
     };
 
     const onConcluded = (outcome) => {
+      setRankedFpAlert(null);
       setMatchResult(outcome);
       setActiveDuel(null);
       setPhase('result');
       fetchMyStats();
+    };
+
+    const onRankedFpRequired = (payload) => {
+      setRankedFpAlert(payload);
     };
 
     socket.on('ranked_searching', onSearching);
@@ -183,6 +190,7 @@ export default function RankedDuelPage({ user, onRequireLogin, onRequireVerifica
     socket.on('ranked_cancelled', onCancelled);
     socket.on('ranked_error', onError);
     socket.on('ranked_duel_concluded', onConcluded);
+    socket.on('ranked_fairplay_verification_required', onRankedFpRequired);
 
     return () => {
       socket.off('ranked_searching', onSearching);
@@ -190,6 +198,7 @@ export default function RankedDuelPage({ user, onRequireLogin, onRequireVerifica
       socket.off('ranked_cancelled', onCancelled);
       socket.off('ranked_error', onError);
       socket.off('ranked_duel_concluded', onConcluded);
+      socket.off('ranked_fairplay_verification_required', onRankedFpRequired);
       clearInterval(searchTimerRef.current);
     };
   }, [user?.id, fetchMyStats]);
@@ -325,6 +334,35 @@ export default function RankedDuelPage({ user, onRequireLogin, onRequireVerifica
         )}
         {tab === 'leaderboard' && (
           <LeaderboardTab leaderboard={leaderboard} loading={loadingLb} currentUserId={user?.id} />
+        )}
+
+        {/* Mandatory Fair-Play Modal for Ranked Solver (Opponent keeps solving!) */}
+        {rankedFpAlert && phase === 'active' && user && Number(rankedFpAlert.userId) === Number(user.id) && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-fadeIn">
+            <div className="w-full max-w-2xl">
+              <FairPlayPanel
+                mode="ranked"
+                matchId={activeDuel?.duelId || activeDuel?.id}
+                suspectUserId={user.id}
+                verificationAlert={rankedFpAlert}
+                title="🛡️ وصلت لـ Accepted! تأكيد النزاهة المصنف عبر AWS SageMaker"
+                subtitle="الصق الكود الذي سلمته على Codeforces لتأكيد أنه بشري وإعلان فوزك المصنف — لو طلع AI يفوز منافسك فوراً."
+                onDisqualified={(outcome) => {
+                  setRankedFpAlert(null);
+                  setMatchResult(outcome);
+                  setActiveDuel(null);
+                  setPhase('result');
+                }}
+                onVerified={() => setRankedFpAlert(null)}
+              />
+            </div>
+          </div>
+        )}
+
+        {rankedFpAlert && phase === 'active' && user && Number(rankedFpAlert.userId) !== Number(user.id) && (
+          <div dir="rtl" className="fixed bottom-4 left-4 right-4 max-w-2xl mx-auto z-40 p-3.5 rounded-2xl bg-amber-950/90 border border-amber-400/50 text-amber-200 text-xs sm:text-sm font-semibold shadow-2xl animate-pulse">
+            ⏳ منافسك (<strong>{rankedFpAlert.userName}</strong>) وصل لـ Accepted — جاري التحقق من نزاهة كوده عبر <strong>AWS SageMaker</strong>... استمر في الحل عادي!
+          </div>
         )}
       </div>
     </div>

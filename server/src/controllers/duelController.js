@@ -540,6 +540,89 @@ class DuelController {
       return res.status(500).json({ message: 'فشل استخراج توكن LiveKit', error: error.message });
     }
   }
+
+  /**
+   * Standalone AI Fair-Play Code Analyzer (calls AWS API Gateway -> Lambda -> SageMaker)
+   */
+  async analyzeCodeStandalone(req, res) {
+    try {
+      const fairPlayService = require('../services/fairPlayService');
+      const { code } = req.body || {};
+      if (!code || typeof code !== 'string' || code.trim().length < 10) {
+        return res.status(400).json({ message: 'يرجى إدخال كود لا يقل عن 10 أحرف للفحص.' });
+      }
+      const analysis = await fairPlayService.analyzeCode(code);
+      return res.json({ status: 'ok', analysis });
+    } catch (error) {
+      console.error('[FairPlay Standalone Error]', error.message);
+      return res.status(500).json({ message: 'فشل فحص الكود عبر خدمة AI Fair-Play', error: error.message });
+    }
+  }
+
+  /**
+   * AI Fair-Play Check inside an active Duel Room.
+   * If the submitted code is classified as AI_GENERATED, the submitting/suspect player
+   * immediately loses and the opponent wins!
+   */
+  async fairPlayCheckDuel(req, res) {
+    try {
+      const fairPlayService = require('../services/fairPlayService');
+      const submissionWatcher = require('../services/submissionWatcher');
+      const { id } = req.params;
+      const { code, suspectUserId } = req.body || {};
+      const userId = req.user.id;
+
+      if (!code || typeof code !== 'string' || code.trim().length < 10) {
+        return res.status(400).json({ message: 'يرجى لصق كود لا يقل عن 10 أحرف لفحص النزاهة.' });
+      }
+
+      const [matches] = await pool.query('SELECT * FROM matches WHERE id = ?', [id]);
+      if (matches.length === 0) {
+        return res.status(404).json({ message: 'المبارزة غير موجودة.' });
+      }
+      const match = matches[0];
+      const isParticipant = Number(match.player1_id) === Number(userId) || Number(match.player2_id) === Number(userId);
+      if (!isParticipant) {
+        return res.status(403).json({ message: 'غير مصرح لك بفحص هذه المبارزة.' });
+      }
+
+      const analysis = await fairPlayService.analyzeCode(code);
+      const io = req.app.get('io');
+
+      const targetId = suspectUserId ? Number(suspectUserId) : Number(userId);
+
+      if (io) {
+        io.to(`room_${match.id}`).emit('duel_fairplay_event', {
+          matchId: match.id,
+          userId: targetId,
+          ...analysis
+        });
+      }
+
+      let outcome = null;
+      let verifiedWin = false;
+      if (
+        match.player2_id &&
+        analysis.verdict === 'AI_GENERATED' &&
+        analysis.ai_probability >= 0.55
+      ) {
+        outcome = await submissionWatcher.concludeByAiCheat(match.id, targetId, analysis, io, true);
+      } else if (analysis.verdict === 'HUMAN_WRITTEN') {
+        verifiedWin = await submissionWatcher.markFairPlayVerifiedAndConclude(match.id, targetId, analysis, io);
+      }
+
+      return res.json({
+        status: 'ok',
+        analysis,
+        disqualified: Boolean(outcome),
+        verifiedWin,
+        outcome
+      });
+    } catch (error) {
+      console.error('[FairPlay Duel Check Error]', error.message);
+      return res.status(500).json({ message: 'فشل فحص النزاهة بالذكاء الاصطناعي', error: error.message });
+    }
+  }
 }
 
 module.exports = new DuelController();

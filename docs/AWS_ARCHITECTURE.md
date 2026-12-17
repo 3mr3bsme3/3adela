@@ -1,135 +1,84 @@
-# 3adela Platform — AWS Cloud Architecture Documentation
+# 3adela Platform — Final Phase AWS Cloud Architecture (`eu-north-1`)
 
-**Course:** Software Engineering for Cloud Applications  
-**Institution:** Arab Academy for Science, Technology and Maritime Transport (AASTMT)  
-**Project:** 3adela (منصة عديلة) — Real-Time Competitive Programming Battleground  
-**AWS Region:** `eu-north-1` (Europe - Stockholm)  
-**Deployment Tool:** AWS CloudFormation (Infrastructure as Code)
+**Course:** Cloud Computing — AASTMT  
+**Project:** 3adela (منصة عديلة) — Real-Time Competitive Programming Battleground + AI Fair-Play  
+**AWS Region:** `eu-north-1` (Europe - Stockholm) | **CloudFront WAF Region:** `us-east-1` (Global)  
+**Account ID:** `462703782761`
 
 ---
 
-## 1. High-Level AWS Architecture Diagram
+## 1. Complete AWS Architecture Diagram
 
 ```mermaid
 flowchart TD
-    subgraph InternetClients ["🌐 External World (Internet)"]
-        User["User / Web Browser"]
-        CF["Codeforces API"]
+    User["👤 User / Browser"]
+
+    subgraph EdgeWAF ["🛡️ Public Edge & AWS WAF Web ACLs"]
+        WAF_ALB["🛡️ AWS WAF (Regional)<br/>3adela-regional-waf<br/>SQLi + XSS/Common + Rate-Limit"]
+        WAF_CF["🛡️ AWS WAF (CloudFront)<br/>3adela-cloudfront-waf<br/>SQLi + XSS/Common + Rate-Limit"]
+        CF["🌍 Amazon CloudFront (OAC)<br/>d3mkr86cizqv3h.cloudfront.net"]
+        APIGW["🚪 Amazon API Gateway (REST)<br/>3adela-fairplay-api (/prod/predict)"]
     end
 
-    subgraph AWSCloud ["☁️ AWS Cloud (eu-north-1)"]
-        S3["🪣 Amazon S3 Bucket\n3adela-assets-837465733617\n(User Avatars & Media)"]
+    subgraph S3Storage ["🪣 Private Storage (No Direct Public Access)"]
+        S3["🪣 Amazon S3 (Private Bucket)<br/>3adela-platform-462703782761<br/>models/model.tar.gz + assets/"]
+    end
 
-        subgraph VPC ["🛡️ Amazon VPC (10.0.0.0/16) - 3adela-vpc"]
-            IGW["🚪 Internet Gateway (3adela-igw)"]
-            
-            subgraph PublicSubnets ["Public Subnets (Direct Internet Route via IGW)"]
-                subgraph PubSub1 ["Public Subnet 1 (10.0.1.0/24) - AZ: eu-north-1a"]
-                    subgraph WebSG ["🔒 Web Security Group (3adela-web-sg)"]
-                        direction TB
-                        EC2["🖥️ Amazon EC2 (t3.micro - Ubuntu 24.04)\n3adela-web-server"]
-                        Nginx["Nginx Reverse Proxy (:80)"]
-                        Vite["React 18 SPA (Built Static Assets)"]
-                        Backend["Node.js / Express Backend (:5000)\nSocket.io WebSocket Server\nLive Submission Watcher"]
-                        
-                        EC2 --- Nginx
-                        Nginx -->|Serves Static UI| Vite
-                        Nginx -->|Proxy /api & /socket.io| Backend
-                    end
-                end
-                
-                PubSub2 ["Public Subnet 2 (10.0.2.0/24) - AZ: eu-north-1b\n(High Availability Standby)"]
-            end
+    subgraph ServerlessML ["🤖 Serverless AI Fair-Play Pipeline"]
+        Lambda["⚡ AWS Lambda (Python 3.12)<br/>3adela-fairplay-invoker"]
+        SageMaker["🧠 Amazon SageMaker Serverless Endpoint<br/>3adela-fairplay-endpoint<br/>LightGBM (CoDET-M4 • 97.78% Acc)"]
+        ECR_SM["📦 Amazon ECR<br/>3adela-sagemaker-fairplay:latest"]
+    end
 
-            subgraph PrivateSubnets ["Private Subnets (Isolated - No Direct Internet Access)"]
-                subgraph PrivSub1 ["Private Subnet 1 (10.0.11.0/24) - AZ: eu-north-1a"]
-                    subgraph DBSG ["🔒 Database Security Group (3adela-rds-sg)"]
-                        RDS["🗄️ Amazon RDS MySQL 8.0 (db.t3.micro)\nadela-mysql-db\nDatabase: 3adela_db (:3306)"]
-                    end
-                end
-                
-                PrivSub2 ["Private Subnet 2 (10.0.12.0/24) - AZ: eu-north-1b\n(RDS Subnet Group Member)"]
-            end
+    subgraph VPC ["☁️ Amazon VPC (10.0.0.0/16) — vpc-0e3c56f8ee92268b0"]
+        IGW["🌐 Internet Gateway (3adela-igw)"]
+
+        subgraph PublicSubnets ["Public Subnets (10.0.1.0/24 & 10.0.2.0/24)"]
+            ALB["⚖️ Application Load Balancer<br/>3adela-alb (:80) | SG: 3adela-alb-sg"]
+            EC2["🖥️ Amazon EC2 (t3.micro) + Elastic IP: 16.16.17.26<br/>ECS Cluster: 3adela-cluster | SG: 3adela-ecs-sg"]
+            ECS["🐳 Amazon ECS Service: 3adela-app-service<br/>Container: 3adela-web (:5000)<br/>React SPA + Express + Socket.io + SubmissionWatcher"]
+            ECR_APP["📦 Amazon ECR<br/>3adela-app:latest"]
+        end
+
+        subgraph PrivateSubnets ["Private Subnets (10.0.11.0/24 & 10.0.12.0/24)"]
+            RDS["🗄️ Amazon RDS MySQL 8.0 (db.t3.micro)<br/>adela-mysql-db (:3306) | SG: 3adela-rds-sg<br/>No Public Access"]
         end
     end
 
-    %% Traffic Connections
-    User -->|HTTP :80 / HTTPS :443| IGW
-    IGW -->|Route Table 0.0.0.0/0| Nginx
-    Backend -->|Inbound 3306 (MySQL Protocol)| RDS
-    Backend -->|S3 SDK PutObject / GetObject| S3
-    Backend -->|HTTPS Outbound Polling| CF
-
-    %% Styling
-    classDef internet fill:#1e293b,stroke:#64748b,stroke-width:2px,color:#fff;
-    classDef vpc fill:#0f172a,stroke:#3b82f6,stroke-width:3px,color:#fff;
-    classDef publicSub fill:#134e4a,stroke:#14b8a6,stroke-width:2px,color:#fff;
-    classDef privateSub fill:#3b0764,stroke:#a855f7,stroke-width:2px,color:#fff;
-    classDef awsService fill:#1e1b4b,stroke:#6366f1,stroke-width:2px,color:#fff;
-    classDef securityGroup fill:#451a03,stroke:#f59e0b,stroke-width:2px,color:#fff;
-
-    class User,CF internet;
-    class VPC vpc;
-    class PubSub1,PubSub2 publicSub;
-    class PrivSub1,PrivSub2 privateSub;
-    class EC2,RDS,S3,IGW awsService;
-    class WebSG,DBSG securityGroup;
+    %% User Traffic Flows
+    User -->|HTTPS Assets| WAF_CF --> CF -->|OAC SigV4 Only| S3
+    User -->|HTTP/WS App| WAF_ALB --> IGW --> ALB -->|:5000 from ALB SG only| ECS
+    EC2 --- ECS
+    ECR_APP -.->|Pull Docker Image| ECS
+    ECS -->|:3306 from ECS SG only| RDS
+    ECS -->|POST /predict| WAF_ALB --> APIGW --> Lambda -->|InvokeEndpoint| SageMaker
+    S3 -.->|model.tar.gz| SageMaker
+    ECR_SM -.->|Pull Inference Image| SageMaker
 ```
 
 ---
 
-## 2. Infrastructure Specification Table
+## 2. Deployed AWS Services Checklist (100% Project Requirements)
 
-| Component | AWS Resource | Name / Identifier | Subnet / Scope | Configuration Details |
-| :--- | :--- | :--- | :--- | :--- |
-| **Network** | `AWS::EC2::VPC` | `3adela-vpc` (`vpc-0bde98e084281727e`) | `10.0.0.0/16` | DNS Resolution & Hostnames enabled |
-| **Internet Gateway** | `AWS::EC2::InternetGateway` | `3adela-igw` (`igw-03600196fae134c54`) | VPC Attached | Enables public internet access for public subnets |
-| **Public Subnet 1** | `AWS::EC2::Subnet` | `3adela-public-subnet-1` (`subnet-078b47bc45a6ad746`) | `10.0.1.0/24` (AZ `eu-north-1a`) | Hosts EC2 Web & App Server |
-| **Public Subnet 2** | `AWS::EC2::Subnet` | `3adela-public-subnet-2` (`subnet-0cdf08559e1b173b7`) | `10.0.2.0/24` (AZ `eu-north-1b`) | Multi-AZ redundancy |
-| **Private Subnet 1** | `AWS::EC2::Subnet` | `3adela-private-subnet-1` (`subnet-01612079af37494ca`) | `10.0.11.0/24` (AZ `eu-north-1a`) | Dedicated to RDS MySQL (no public IP) |
-| **Private Subnet 2** | `AWS::EC2::Subnet` | `3adela-private-subnet-2` (`subnet-06da39626b01e0256`) | `10.0.12.0/24` (AZ `eu-north-1b`) | Required for RDS Multi-AZ subnet groups |
-| **Compute (Web/App)**| `AWS::EC2::Instance` | `3adela-web-server` (`i-03a178e842ea1c16b`) | Public Subnet 1 (`10.0.1.114`) | Ubuntu 24.04 LTS (`t3.micro`), 20 GB gp3 EBS |
-| **Elastic IP** | `AWS::EC2::EIP` | `3adela-elastic-ip` (`16.16.45.158`) | `eipalloc-097a4c8185f255b68` | Static IPv4 associated with EC2 (`eipassoc-0da45079318c0c1f0`) |
-| **Database** | `AWS::RDS::DBInstance` | `adela-mysql-db` | Private Subnets (`adela-db-subnet-group`) | MySQL 8.0.46 (`db.t3.micro`), 20 GB gp2 (`adela-mysql-db.cbu2g0qi0znp.eu-north-1.rds.amazonaws.com`) |
-| **Object Storage** | `AWS::S3::Bucket` | `3adela-assets-549024266545` | `eu-north-1` | Stores user profile avatars (`avatars/*`) with Public Read Policy & CORS |
-| **Process Manager** | Systemd / PM2 | `3adela-backend` | EC2 OS Layer | High-availability process recovery & zero-downtime |
-| **Web Server** | Nginx | Default VirtualHost | EC2 Port 80 | Static assets + reverse proxy for `/api` & WebSockets |
+| Required AWS Service | Deployed Resource | Details / Endpoint |
+|---|---|---|
+| **Amazon VPC** | `3adela-vpc` (`vpc-0e3c56f8ee92268b0`) | `10.0.0.0/16`, 2 Public Subnets (`10.0.1.0/24`, `10.0.2.0/24`), 2 Private Subnets (`10.0.11.0/24`, `10.0.12.0/24`), IGW, Route Tables |
+| **Security Groups** | `3adela-alb-sg`, `3adela-ecs-sg`, `3adela-rds-sg` | Least-privilege: only ALB `:80/:443` open to internet; ECS `:5000` only from ALB SG; RDS `:3306` only from ECS SG |
+| **Amazon EC2 + Elastic IP** | `3adela-ecs-ec2-host` (`i-0b00c16d7b2af484b`) | `t3.micro` (ECS-Optimized AL2023) with fixed Elastic IP **`16.16.17.26`** |
+| **Amazon S3 + CloudFront** | `3adela-platform-462703782761` + `EK6VE4P0LW42K` | Strictly private S3 (`BlockPublicAccess=ALL`, direct URL returns `403`); served via CloudFront OAC `https://d3mkr86cizqv3h.cloudfront.net` |
+| **Amazon SageMaker** | `3adela-fairplay-endpoint` | Serverless Inference (`2048 MB`, `MaxConcurrency=5`) running trained LightGBM `model.tar.gz` (97.78% Test Acc on CoDET-M4) |
+| **AWS Lambda + API Gateway** | `3adela-fairplay-invoker` + `3adela-fairplay-api` | `https://kajxenyx80.execute-api.eu-north-1.amazonaws.com/prod/predict` |
+| **Docker + Amazon ECR** | `Dockerfile` + `3adela-app` & `3adela-sagemaker-fairplay` | Multi-stage Node 20 + React Vite container & Python 3.12 SageMaker container |
+| **Amazon ECS + ALB** | `3adela-cluster` / `3adela-app-service` + `3adela-alb` | Live URL: `http://3adela-alb-340687138.eu-north-1.elb.amazonaws.com` (Health check `/api/health`) |
+| **Amazon RDS (Private)** | `adela-mysql-db` | Private MySQL 8.0 (`db.t3.micro`) inside Private Subnets (`adela_db`) |
+| **AWS WAF (All Public Endpoints)** | `3adela-regional-waf` + `3adela-cloudfront-waf` | Attached to **ALB**, **CloudFront (S3)**, AND **API Gateway (Lambda/SageMaker)** — SQLi, Common/XSS, Rate-Limit (500/5m) |
 
 ---
 
-## 3. Security Groups Breakdown
+## 3. Live WAF Blocking Demo Commands (For Discussion)
 
-### A. Web Tier Security Group (`3adela-web-sg`)
-* **Inbound Rules:**
-  * **Port 80 (HTTP):** `0.0.0.0/0` — Allows web browsers to access the React frontend and Nginx.
-  * **Port 443 (HTTPS):** `0.0.0.0/0` — Ready for SSL/TLS encrypted traffic.
-  * **Port 5000 (Backend API):** `0.0.0.0/0` — Direct backend testing access.
-  * **Port 22 (SSH):** `0.0.0.0/0` — Secure administrative terminal access via key pair (`3adela-key.pem`).
-* **Outbound Rules:**
-  * All traffic allowed (`0.0.0.0/0`) for downloading system updates, npm packages, Codeforces API polling, and S3 communication.
-
-### B. Database Tier Security Group (`3adela-rds-sg`)
-* **Inbound Rules:**
-  * **Port 3306 (MySQL):** Source restricted **ONLY to `3adela-web-sg`**.
-  * No public internet access is possible. Direct external connections to the database are strictly rejected.
-* **Outbound Rules:**
-  * Standard database response traffic.
-
----
-
-## 4. End-to-End Request Lifecycle
-
-1. **User Navigation:**
-   * A user opens `http://<EC2_PUBLIC_IP>` in their browser.
-   * Traffic enters through the **Internet Gateway** and is routed to the EC2 instance inside **Public Subnet 1**.
-2. **Frontend Delivery:**
-   * Nginx serves the compiled production build of the **React 18 Vite** single-page application directly from `/var/www/3adela/client/dist`.
-3. **API & Real-Time Duels:**
-   * Browser API requests (`/api/*`) and real-time duel WebSockets (`/socket.io/*`) are proxied by Nginx to the local Node.js process running on port 5000 managed by **PM2**.
-4. **Database Operations:**
-   * The Express.js backend communicates with **Amazon RDS MySQL** in the private subnet across the internal VPC network (`10.0.11.0/24`) using encrypted credentials.
-5. **Asset Uploads:**
-   * When a player uploads an avatar or updates their profile picture, the backend streams the file directly to the **Amazon S3** bucket and stores the S3 URL in the `users` table in RDS.
-6. **Codeforces Auto-Judging:**
-   * The live watcher background service inside Node.js queries the Codeforces API every 1.5–3 seconds to verify competitive programming duel submissions in real time.
-
+All 3 public surfaces actively return **`403 Forbidden`** on SQL Injection / XSS payloads:
+1. **ALB (ECS App):** `http://3adela-alb-340687138.eu-north-1.elb.amazonaws.com/api/health?id=1'%20OR%20'1'='1` → **403 Blocked**
+2. **CloudFront (Private S3):** `https://d3mkr86cizqv3h.cloudfront.net/assets/logo_3adela.svg?id=1'%20OR%20'1'='1` → **403 Blocked**
+3. **API Gateway (Lambda + SageMaker):** `https://kajxenyx80.execute-api.eu-north-1.amazonaws.com/prod/predict?id=1'%20OR%20'1'='1` → **403 Blocked**
+4. **Direct S3 Public Access:** `https://3adela-platform-462703782761.s3.eu-north-1.amazonaws.com/assets/logo_3adela.svg` → **403 Blocked (Private Bucket)**

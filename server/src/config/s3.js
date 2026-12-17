@@ -6,7 +6,7 @@ const path = require('path');
 dotenv.config();
 
 const region = process.env.AWS_REGION || 'eu-north-1';
-const bucket = process.env.AWS_S3_BUCKET_NAME || '3adela-assets-549024266545';
+const bucket = process.env.AWS_S3_BUCKET_NAME || process.env.AWS_BUCKET_NAME || '3adela-platform-462703782761';
 
 const hasExplicitCredentials =
   process.env.AWS_ACCESS_KEY_ID &&
@@ -25,16 +25,17 @@ if (hasExplicitCredentials) {
       secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
     },
   });
-} else if (process.env.NODE_ENV === 'production' || process.env.AWS_S3_BUCKET_NAME) {
+} else if (process.env.NODE_ENV === 'production' || process.env.AWS_S3_BUCKET_NAME || process.env.AWS_BUCKET_NAME) {
   s3Client = new S3Client({ region });
 }
 
 /**
- * Upload a profile image / avatar asset to Amazon S3, with fallback to local uploads folder
+ * Upload a profile image / avatar asset to private Amazon S3 and return its CloudFront (WAF) URL
  */
 async function uploadAsset(fileBuffer, fileName, mimeType) {
-  const targetBucket = process.env.AWS_S3_BUCKET_NAME || bucket;
+  const targetBucket = process.env.AWS_S3_BUCKET_NAME || process.env.AWS_BUCKET_NAME || bucket;
   const targetRegion = process.env.AWS_REGION || region;
+  const cloudfrontBase = (process.env.CLOUDFRONT_URL || '').replace(/\/+$/, '');
   const safeFileName = (fileName || 'avatar.png').replace(/[^a-zA-Z0-9._-]/g, '_');
   const timestamp = Date.now();
   const s3Key = `avatars/${timestamp}_${safeFileName}`;
@@ -48,9 +49,11 @@ async function uploadAsset(fileBuffer, fileName, mimeType) {
         ContentType: mimeType || 'image/png',
       });
       await s3Client.send(command);
-      const s3Url = `https://${targetBucket}.s3.${targetRegion}.amazonaws.com/${s3Key}`;
-      console.log(`[AWS S3] Uploaded profile avatar successfully: ${s3Url}`);
-      return s3Url;
+      const publicUrl = cloudfrontBase
+        ? `${cloudfrontBase}/${s3Key}`
+        : `https://${targetBucket}.s3.${targetRegion}.amazonaws.com/${s3Key}`;
+      console.log(`[AWS S3 + CloudFront] Uploaded profile avatar successfully: ${publicUrl}`);
+      return publicUrl;
     } catch (err) {
       console.error('[AWS S3 Error] Failed to upload to S3, falling back to local:', err.message);
     }

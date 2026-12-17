@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import FairPlayPanel from '../components/FairPlayPanel';
 import {
   Swords,
   Send,
@@ -82,6 +83,9 @@ export default function DuelsPage({ user, onRequireLogin, onRequireVerification 
   const [inputMsg, setInputMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState(null);
   const [submissionBanner, setSubmissionBanner] = useState(null);
+
+  // AI Fair-Play Verification Alert (triggered when CF Accepted submission needs verification)
+  const [fairPlayAlert, setFairPlayAlert] = useState(null);
 
   const chatBottomRef = useRef(null);
 
@@ -296,6 +300,7 @@ export default function DuelsPage({ user, onRequireLogin, onRequireVerification 
 
     // Duel Concluded with Winner and Loser
     const onDuelConcluded = (outcome) => {
+      setFairPlayAlert(null);
       setMatchOutcome(outcome);
       setActiveDuel(prev => ({ ...prev, result: outcome.isP1Winner ? 'win_p1' : 'win_p2', winner_id: outcome.winnerId }));
     };
@@ -351,7 +356,12 @@ export default function DuelsPage({ user, onRequireLogin, onRequireVerification 
     socket.on('duel_countdown_cancelled', onCountdownCancelled);
     socket.on('duel_started', onDuelStarted);
     socket.on('duel_submission_event', onSubmissionEvent);
+    const onFairPlayRequired = (payload) => {
+      setFairPlayAlert(payload);
+    };
+
     socket.on('duel_concluded', onDuelConcluded);
+    socket.on('fairplay_verification_required', onFairPlayRequired);
     socket.on('new_chat_message', onNewChatMessage);
     socket.on('player_left', onPlayerLeft);
     socket.on('player_disconnected', onPlayerDisconnected);
@@ -365,6 +375,7 @@ export default function DuelsPage({ user, onRequireLogin, onRequireVerification 
       socket.off('duel_started', onDuelStarted);
       socket.off('duel_submission_event', onSubmissionEvent);
       socket.off('duel_concluded', onDuelConcluded);
+      socket.off('fairplay_verification_required', onFairPlayRequired);
       socket.off('new_chat_message', onNewChatMessage);
       socket.off('player_left', onPlayerLeft);
       socket.off('player_disconnected', onPlayerDisconnected);
@@ -650,6 +661,35 @@ export default function DuelsPage({ user, onRequireLogin, onRequireVerification 
         </div>
       )}
 
+      {/* MANDATORY FAIR-PLAY VERIFICATION GATE MODAL (Shown ONLY to the solver who got Accepted) */}
+      {fairPlayAlert && !matchOutcome && user && Number(fairPlayAlert.userId) === Number(user.id) && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-fadeIn">
+          <div className="w-full max-w-2xl">
+            <FairPlayPanel
+              mode="duel"
+              matchId={activeDuel?.id}
+              suspectUserId={user.id}
+              verificationAlert={fairPlayAlert}
+              title="🛡️ وصلت لـ Accepted! خطوة أخيرة: تأكيد النزاهة عبر AWS SageMaker"
+              subtitle="الصق الكود الذي سلمته على Codeforces لتأكيد أنه بشري وإعلان فوزك رسمياً — لو طلع الكود AI يتم احتساب الفوز لمنافسك فوراً."
+              onDisqualified={(outcome) => {
+                setFairPlayAlert(null);
+                setMatchOutcome(outcome);
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* NON-BLOCKING BANNER FOR OPPONENT (Continues solving normally while solver verifies!) */}
+      {fairPlayAlert && !matchOutcome && user && Number(fairPlayAlert.userId) !== Number(user.id) && (
+        <div dir="rtl" className="mb-4 p-3.5 rounded-2xl bg-amber-500/15 border border-amber-400/50 text-amber-200 text-xs sm:text-sm font-semibold flex items-center justify-between gap-3 animate-pulse">
+          <span>
+            ⏳ منافسك (<strong>{fairPlayAlert.userName}</strong>) وصل لـ Accepted — جاري التحقق من نزاهة كوده عبر <strong>AWS SageMaker</strong>... استمر في الحل عادي!
+          </span>
+        </div>
+      )}
+
       {/* WINNER / LOSER CELEBRATION MODAL */}
       {matchOutcome && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-fadeIn">
@@ -681,24 +721,36 @@ export default function DuelsPage({ user, onRequireLogin, onRequireVerification 
                   <span className="text-sky-300">انتهت المبارزة بالتعادل!</span>
                 ) : isUserWinner ? (
                   <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-500">
-                    {matchOutcome.isForfeit ? 'فوز بالانسحاب! مبروك 🎉' : 'مبروك! لقد فزت في المبارزة! 🎉'}
+                    {matchOutcome.isAiCheat
+                      ? '🛡️ فزت بسبب غش منافسك بالـ AI! 🏆'
+                      : matchOutcome.isForfeit
+                        ? 'فوز بالانسحاب! مبروك 🎉'
+                        : 'مبروك! لقد فزت في المبارزة! 🎉'}
                   </span>
                 ) : (
                   <span className="text-transparent bg-clip-text bg-gradient-to-r from-red-400 via-red-300 to-slate-200">
-                    {matchOutcome.isForfeit ? 'انسحاب وخسارة الجولة 💔' : 'عديلة ي فنان سقط 💔'}
+                    {matchOutcome.isAiCheat
+                      ? '🤖 خسرت بسبب استخدام AI! 🚫'
+                      : matchOutcome.isForfeit
+                        ? 'انسحاب وخسارة الجولة 💔'
+                        : 'عديلة ي فنان سقط 💔'}
                   </span>
                 )}
               </h2>
               <p className="text-xs text-slate-300 max-w-md mx-auto leading-relaxed">
                 {matchOutcome.isDraw
                   ? 'انتهى الوقت المحدد للمبارزة وتساوت نتائج المتنافسين.'
-                  : matchOutcome.isForfeit
+                  : matchOutcome.isAiCheat
                     ? (isUserWinner
-                        ? `انسحب منافسك (${matchOutcome.loserName || 'الخصم'}) من الغرفة وتعتبر أنت الفائز في هذه المبارزة رسمياً!`
-                        : 'لقد قمت بمغادرة الغرفة والانسحاب من المباراة واعتبرت خاسراً.')
-                    : (isUserWinner
-                        ? 'أداء أسطوري! قمت بحل المسألة والوصول إلى Accepted على Codeforces بنجاح قبل المنافس.'
-                        : `قام ${matchOutcome.winnerName || 'المنافس'} بحل المسألة أولاً ونيل الـ Accepted. حظاً أوفر في المرة القادمة!`)}
+                        ? `كشف نظام عديلة AI Fair-Play (SageMaker) أن منافسك (${matchOutcome.loserName || 'الخصم'}) استخدم كوداً مولّداً بالذكاء الاصطناعي (بنسبة ${matchOutcome.aiProbabilityPct || 90}%) وتم إغلاق المبارزة واحتساب الفوز لك رسمياً!`
+                        : `كشف نظام عديلة AI Fair-Play (SageMaker) أن الحل المقدم مولّد بالذكاء الاصطناعي (بنسبة ${matchOutcome.aiProbabilityPct || 90}%). تم إقصاؤك وإغلاق المبارزة واحتساب الفوز لمنافسك!`)
+                    : matchOutcome.isForfeit
+                      ? (isUserWinner
+                          ? `انسحب منافسك (${matchOutcome.loserName || 'الخصم'}) من الغرفة وتعتبر أنت الفائز في هذه المبارزة رسمياً!`
+                          : 'لقد قمت بمغادرة الغرفة والانسحاب من المباراة واعتبرت خاسراً.')
+                      : (isUserWinner
+                          ? 'أداء أسطوري! قمت بحل المسألة والوصول إلى Accepted على Codeforces بنجاح قبل المنافس.'
+                          : `قام ${matchOutcome.winnerName || 'المنافس'} بحل المسألة أولاً ونيل الـ Accepted. حظاً أوفر في المرة القادمة!`)}
               </p>
             </div>
 

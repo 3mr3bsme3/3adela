@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import FairPlayPanel from '../components/FairPlayPanel';
 import {
   Users,
   Shield,
@@ -82,6 +83,7 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
 
   // Solves & Results State
   const [showResultModal, setShowResultModal] = useState(true);
+  const [teamFpAlert, setTeamFpAlert] = useState(null);
   const [lastSolveAlert, setLastSolveAlert] = useState(null);
   const [checkingSubmissions, setCheckingSubmissions] = useState(false);
 
@@ -254,8 +256,13 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
     socket.on('team_duel_started', onDuelStarted);
     socket.on('team_duel_new_chat', onNewChat);
     socket.on('team_player_left', onPlayerLeft);
+    const onTeamFpRequired = (payload) => {
+      setTeamFpAlert(payload);
+    };
+
     socket.on('team_duel_problem_solved', onProblemSolved);
     socket.on('team_duel_concluded', onDuelConcluded);
+    socket.on('team_fairplay_verification_required', onTeamFpRequired);
 
     // Fetch initial chat
     api.get(`/team-duels/${activeDuel.id}/chat`).then(res => {
@@ -271,6 +278,7 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
       socket.off('team_player_left', onPlayerLeft);
       socket.off('team_duel_problem_solved', onProblemSolved);
       socket.off('team_duel_concluded', onDuelConcluded);
+      socket.off('team_fairplay_verification_required', onTeamFpRequired);
     };
   }, [activeDuel?.id, user?.id]);
 
@@ -1817,6 +1825,30 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
                   عرض تفاصيل التحدي ولوحة الغرفة
                 </button>
               </div>
+            </div>
+          )}
+          {/* Mandatory Fair-Play Modal for Team Member who got Accepted (Others keep solving!) */}
+          {teamFpAlert && activeDuel?.result === 'in_progress' && user && Number(teamFpAlert.userId) === Number(user.id) && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-fadeIn">
+              <div className="w-full max-w-2xl">
+                <FairPlayPanel
+                  mode="team"
+                  matchId={activeDuel?.id}
+                  suspectUserId={user.id}
+                  problemIndex={teamFpAlert.problemIndex}
+                  verificationAlert={teamFpAlert}
+                  title={`🛡️ وصلت لـ Accepted في (${teamFpAlert.problemName})! تأكيد النزاهة عبر AWS SageMaker`}
+                  subtitle="الصق الكود الذي سلمته على Codeforces لتأكيد أنه بشري واحتساب النقطة لفريقك — لو طلع AI يتم إقصاء الفريق فوراً."
+                  onDisqualified={() => setTeamFpAlert(null)}
+                  onVerified={() => setTeamFpAlert(null)}
+                />
+              </div>
+            </div>
+          )}
+
+          {teamFpAlert && activeDuel?.result === 'in_progress' && user && Number(teamFpAlert.userId) !== Number(user.id) && (
+            <div dir="rtl" className="fixed bottom-4 left-4 right-4 max-w-2xl mx-auto z-40 p-3.5 rounded-2xl bg-amber-950/90 border border-amber-400/50 text-amber-200 text-xs sm:text-sm font-semibold shadow-2xl animate-pulse">
+              ⏳ اللاعب <strong>{teamFpAlert.userName}</strong> ({teamFpAlert.teamName}) وصل لـ Accepted في <strong>{teamFpAlert.problemName}</strong> — جاري فحص النزاهة عبر AWS SageMaker... استمروا في الحل!
             </div>
           )}
         </div>

@@ -1,6 +1,7 @@
 const pool = require('../config/db');
 const axios = require('axios');
 const eloService = require('./eloService');
+const fairPlayService = require('./fairPlayService');
 
 /**
  * Real-time background submission watcher for Codeforces live duels
@@ -10,6 +11,8 @@ class SubmissionWatcher {
     this.intervalId = null;
     this.isPolling = false;
     this.io = null;
+    this.pendingVerifications = new Map(); // `${matchId}_${userId}` -> metadata
+    this.verifiedSolves = new Set();       // `${matchId}_${userId}` -> verified HUMAN
   }
 
   setIo(io) {
@@ -168,6 +171,68 @@ class SubmissionWatcher {
                 time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
               });
             }
+
+            // Automatic AI Fair-Play Gate on Accepted Codeforces submissions
+            if (cleanVerdict === 'OK') {
+              const verKey = `${match.id}_${player.id}`;
+              try {
+                const fetched = await fairPlayService.fetchCodeforcesSubmissionCode(sub.problem.contestId, sub.id);
+                if (fetched.fetched && fetched.code) {
+                  const analysis = await fairPlayService.analyzeCode(fetched.code);
+                  console.log(`[FairPlay Auto-Check] Match #${match.id} | ${player.name} | ${analysis.verdict} (AI=${(analysis.ai_probability * 100).toFixed(1)}%)`);
+                  if (this.io) {
+                    this.io.to(`room_${match.id}`).emit('duel_fairplay_event', {
+                      matchId: match.id,
+                      userId: player.id,
+                      userName: player.name,
+                      submissionId: sub.id,
+                      ...analysis
+                    });
+                  }
+                  if (analysis.verdict === 'AI_GENERATED' && analysis.ai_probability >= 0.70) {
+                    await this.concludeByAiCheat(match.id, player.id, analysis);
+                    return;
+                  } else {
+                    this.pendingVerifications.delete(verKey);
+                    this.verifiedSolves.add(verKey);
+                  }
+                } else {
+                  // Cloudflare blocks server-side HTML scraping of CF submission source:
+                  // Hold win declaration in Pending Fair-Play Verification until solver verifies via AWS SageMaker!
+                  if (!this.verifiedSolves.has(verKey)) {
+                    const payload = {
+                      matchId: match.id,
+                      userId: player.id,
+                      userName: player.name,
+                      submissionId: sub.id,
+                      problemName: matchesProblem.name || match.problem_name,
+                      reason: fetched.reason || 'cf_source_protected'
+                    };
+                    this.pendingVerifications.set(verKey, payload);
+                    if (this.io) {
+                      this.io.to(`room_${match.id}`).emit('fairplay_verification_required', payload);
+                    }
+                    console.log(`[FairPlay Gate] Match #${match.id} | Holding win for ${player.name} pending SageMaker verification`);
+                  }
+                }
+              } catch (fpErr) {
+                console.warn(`[FairPlay Auto-Check Warning] Match #${match.id}:`, fpErr.message);
+                if (!this.verifiedSolves.has(verKey)) {
+                  const payload = {
+                    matchId: match.id,
+                    userId: player.id,
+                    userName: player.name,
+                    submissionId: sub.id,
+                    problemName: matchesProblem.name || match.problem_name,
+                    reason: 'verification_required'
+                  };
+                  this.pendingVerifications.set(verKey, payload);
+                  if (this.io) {
+                    this.io.to(`room_${match.id}`).emit('fairplay_verification_required', payload);
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -185,8 +250,11 @@ class SubmissionWatcher {
       [match.id]
     );
 
-    const p1Solved = accepted.filter(a => a.user_id === match.player1_id).length;
-    const p2Solved = accepted.filter(a => a.user_id === match.player2_id).length;
+    const p1PendingFp = this.pendingVerifications.has(`${match.id}_${match.player1_id}`) && !this.verifiedSolves.has(`${match.id}_${match.player1_id}`);
+    const p2PendingFp = this.pendingVerifications.has(`${match.id}_${match.player2_id}`) && !this.verifiedSolves.has(`${match.id}_${match.player2_id}`);
+
+    const p1Solved = p1PendingFp ? 0 : accepted.filter(a => a.user_id === match.player1_id).length;
+    const p2Solved = p2PendingFp ? 0 : accepted.filter(a => a.user_id === match.player2_id).length;
     const totalProblems = problems.length || 1;
 
     let winnerId = null;
@@ -419,6 +487,7 @@ class SubmissionWatcher {
 
       if (io) {
         io.to(`room_${match.id}`).emit('duel_concluded', outcome);
+        io.to(`ranked_room_${match.id}`).emit('ranked_duel_concluded', outcome);
         io.to(`room_${match.id}`).emit('new_chat_message', {
           sender: 'System',
           text: `🏆 انتهت المبارزة بالانسحاب: فاز ${winnerName} بعد مغادرة ${loserName} للغرفة.`,
@@ -431,6 +500,148 @@ class SubmissionWatcher {
     } catch (err) {
       console.error('[concludeByForfeit Error]', err);
       return null;
+    }
+  }
+
+  /**
+   * Conclude a duel immediately when AI Fair-Play detects AI-generated code.
+   * The player who used AI loses immediately, and the opponent wins!
+   */
+  async concludeByAiCheat(matchId, cheaterUserId, aiAnalysis = {}, customIo = null, allowOverturn = true) {
+    const io = customIo || this.io;
+    try {
+      const [matches] = await pool.query(
+        `SELECT m.*,
+                u1.cf_handle AS p1_cf, u1.display_name AS p1_display, u1.username AS p1_username, u1.duel_rating AS p1_rating,
+                u2.cf_handle AS p2_cf, u2.display_name AS p2_display, u2.username AS p2_username, u2.duel_rating AS p2_rating
+         FROM matches m
+         JOIN users u1 ON m.player1_id = u1.id
+         LEFT JOIN users u2 ON m.player2_id = u2.id
+         WHERE m.id = ?`,
+        [matchId]
+      );
+
+      if (matches.length === 0) return null;
+      const match = matches[0];
+      if (!allowOverturn && match.result !== 'in_progress' && match.winner_id) return match;
+      if (!match.player2_id) return null;
+
+      const isP1Cheater = Number(match.player1_id) === Number(cheaterUserId);
+      const winnerId = isP1Cheater ? match.player2_id : match.player1_id;
+      const loserId = cheaterUserId;
+      const isP1Winner = Number(winnerId) === Number(match.player1_id);
+
+      const winnerName = isP1Winner ? (match.p1_display || match.p1_username) : (match.p2_display || match.p2_username);
+      const loserName = isP1Winner ? (match.p2_display || match.p2_username) : (match.p1_display || match.p1_username);
+      const resultType = isP1Winner ? 'win_p1' : 'win_p2';
+
+      let delta1 = 0;
+      let delta2 = 0;
+
+      if (match.is_ranked) {
+        const elo = eloService.calculateEloChange(match.p1_rating, match.p2_rating, isP1Winner ? 1 : 0);
+        delta1 = elo.deltaA;
+        delta2 = elo.deltaB;
+
+        await pool.query(
+          'UPDATE users SET duel_rating = ?, peak_duel_rating = GREATEST(COALESCE(peak_duel_rating, 1200), ?) WHERE id = ?',
+          [elo.newRatingA, elo.newRatingA, match.player1_id]
+        );
+        await pool.query(
+          'UPDATE users SET duel_rating = ?, peak_duel_rating = GREATEST(COALESCE(peak_duel_rating, 1200), ?) WHERE id = ?',
+          [elo.newRatingB, elo.newRatingB, match.player2_id]
+        );
+        await pool.query('INSERT INTO rating_history (user_id, match_id, old_rating, new_rating) VALUES (?, ?, ?, ?)', [match.player1_id, match.id, match.p1_rating, elo.newRatingA]);
+        await pool.query('INSERT INTO rating_history (user_id, match_id, old_rating, new_rating) VALUES (?, ?, ?, ?)', [match.player2_id, match.id, match.p2_rating, elo.newRatingB]);
+      }
+
+      if (winnerId) {
+        await pool.query('UPDATE users SET xp = xp + 10 WHERE id = ?', [winnerId]);
+      }
+      if (loserId) {
+        await pool.query('UPDATE users SET xp = GREATEST(0, CAST(xp AS SIGNED) - 10) WHERE id = ?', [loserId]);
+      }
+
+      await pool.query(
+        `UPDATE matches SET winner_id = ?, result = ?, end_time = NOW(), player1_rating_delta = ?, player2_rating_delta = ? WHERE id = ?`,
+        [winnerId, resultType, delta1, delta2, match.id]
+      );
+
+      const aiPct = Math.round((aiAnalysis.ai_probability || 0.9) * 100);
+      const outcome = {
+        matchId: match.id,
+        winnerId,
+        winnerName,
+        loserId,
+        loserName,
+        isP1Winner,
+        isAiCheat: true,
+        cheaterId: loserId,
+        cheaterName: loserName,
+        aiProbability: aiAnalysis.ai_probability ?? 0.9,
+        aiProbabilityPct: aiPct,
+        fairplayTrustScore: aiAnalysis.fairplay_trust_score ?? (100 - aiPct),
+        delta1,
+        delta2,
+        winnerRatingDelta: isP1Winner ? delta1 : delta2,
+        loserRatingDelta: isP1Winner ? delta2 : delta1,
+        winnerXpDelta: 10,
+        loserXpDelta: -10,
+        message: `🛡️ تم إنهاء المبارزة فوراً! كشف نظام AI Fair-Play استخدام ${loserName} لكود مولّد بالذكاء الاصطناعي (${aiPct}%) وتم احتساب الفوز لـ ${winnerName}!`
+      };
+
+      if (io) {
+        io.to(`room_${match.id}`).emit('duel_concluded', outcome);
+        io.to(`ranked_room_${match.id}`).emit('ranked_duel_concluded', outcome);
+        io.to(`room_${match.id}`).emit('new_chat_message', {
+          sender: 'AI Fair-Play',
+          text: `🚨 تم إقصاء ${loserName} لاستخدام كود AI (${aiPct}%) وفوز ${winnerName} رسمياً!`,
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        });
+      }
+
+      console.log(`[FairPlay Disqualification] Match #${match.id} | Cheater: ${loserName} (${aiPct}% AI) -> Winner: ${winnerName}`);
+      return outcome;
+    } catch (err) {
+      console.error('[concludeByAiCheat Error]', err);
+      return null;
+    }
+  }
+
+  /**
+   * Mark a player's pending Accepted submission as Fair-Play VERIFIED (Human)
+   * and immediately evaluate/conclude the duel in their favor!
+   */
+  async markFairPlayVerifiedAndConclude(matchId, userId, aiAnalysis = {}, customIo = null) {
+    const verKey = `${matchId}_${userId}`;
+    this.pendingVerifications.delete(verKey);
+    this.verifiedSolves.add(verKey);
+    if (customIo && !this.io) this.io = customIo;
+
+    try {
+      const [matches] = await pool.query(
+        `SELECT m.*,
+                u1.cf_handle AS p1_cf, u1.display_name AS p1_display, u1.username AS p1_username, u1.duel_rating AS p1_rating,
+                u2.cf_handle AS p2_cf, u2.display_name AS p2_display, u2.username AS p2_username, u2.duel_rating AS p2_rating
+         FROM matches m
+         JOIN users u1 ON m.player1_id = u1.id
+         JOIN users u2 ON m.player2_id = u2.id
+         WHERE m.id = ? AND m.result = 'in_progress'`,
+        [matchId]
+      );
+      if (matches.length === 0) return false;
+      const match = matches[0];
+      let problems = [];
+      try {
+        problems = typeof match.problem_tags === 'string' ? JSON.parse(match.problem_tags) : (match.problem_tags || []);
+      } catch (e) {
+        problems = [{ id: 'p_1', name: match.problem_name, contestId: match.cf_contest_id, index: match.cf_index }];
+      }
+      await this.evaluateMatchWinner(match, problems);
+      return true;
+    } catch (err) {
+      console.error('[markFairPlayVerifiedAndConclude Error]', err);
+      return false;
     }
   }
 
@@ -543,61 +754,33 @@ class SubmissionWatcher {
             ]
           );
 
-          // If OK: Record solve in team_duel_solves for member.team_idx
+          // If OK: Require Fair-Play verification before recording team solve!
           if (cleanVerdict === 'OK') {
-            const [insertResult] = await pool.query(
-              `INSERT IGNORE INTO team_duel_solves
-                 (team_duel_id, team_idx, user_id, problem_index, problem_name, cf_submission_id, solved_at)
-               VALUES (?, ?, ?, ?, ?, ?, FROM_UNIXTIME(?))`,
-              [
-                duel.id,
-                member.team_idx,
-                member.user_id,
-                pIndex,
-                matchesProblem.name,
-                sub.id,
-                sub.creationTimeSeconds
-              ]
+            const teamVerKey = `team_${duel.id}_${member.user_id}_${pIndex}`;
+            const [alreadyRecorded] = await pool.query(
+              'SELECT id FROM team_duel_solves WHERE team_duel_id = ? AND team_idx = ? AND problem_index = ?',
+              [duel.id, member.team_idx, pIndex]
             );
-
-            // If affectedRows > 0, this is the FIRST time this team solved this problem!
-            if (insertResult.affectedRows > 0) {
+            if (alreadyRecorded.length === 0 && !this.verifiedSolves.has(teamVerKey)) {
               const teamName = customTeamNames[member.team_idx] || defaultTeamNames[member.team_idx] || `الفريق ${member.team_idx + 1}`;
               const playerName = member.display_name || member.username;
-
-              console.log(`[TeamDuel Solved] Duel #${duel.id} | Team ${member.team_idx} (${teamName}) solved ${matchesProblem.name} (${pIndex}) by ${playerName}!`);
-
-              // Insert system chat message
-              await pool.query(
-                `INSERT INTO team_duel_messages (team_duel_id, team_idx, sender_name, message)
-                 VALUES (?, -1, 'System', ?)`,
-                [
-                  duel.id,
-                  `🎉 قام [${playerName}] من [${teamName}] بحل المسألة [${matchesProblem.name}] بنجاح لصالح فريقه!`
-                ]
-              );
-
+              const payload = {
+                teamDuelId: duel.id,
+                teamIdx: member.team_idx,
+                teamName,
+                userId: member.user_id,
+                userName: playerName,
+                problemIndex: pIndex,
+                problemName: matchesProblem.name,
+                submissionId: sub.id,
+                creationTimeSeconds: sub.creationTimeSeconds
+              };
+              this.pendingVerifications.set(teamVerKey, payload);
               if (this.io) {
-                this.io.to(`team_room_${duel.id}`).emit('team_duel_new_chat', {
-                  sender: 'System',
-                  text: `🎉 قام [${playerName}] من [${teamName}] بحل المسألة [${matchesProblem.name}] بنجاح لصالح فريقه!`,
-                  time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                  teamIdx: -1
-                });
-
-                this.io.to(`team_room_${duel.id}`).emit('team_duel_problem_solved', {
-                  teamDuelId: duel.id,
-                  teamIdx: member.team_idx,
-                  teamName,
-                  userId: member.user_id,
-                  userName: playerName,
-                  problemIndex: pIndex,
-                  problemName: matchesProblem.name
-                });
+                this.io.to(`team_room_${duel.id}`).emit('team_fairplay_verification_required', payload);
               }
-
-              // Update room state for all participants
-              await this.broadcastTeamDuelState(duel.id);
+              console.log(`[Team FairPlay Gate] Duel #${duel.id} | Holding solve on ${matchesProblem.name} by ${playerName} pending SageMaker check`);
+              continue;
             }
           }
         }
@@ -609,6 +792,102 @@ class SubmissionWatcher {
     } catch (err) {
       console.error(`[checkTeamDuelSubmissions Error #${duel.id}]`, err.message);
     }
+  }
+
+  async verifyTeamFairPlay(teamDuelId, userId, problemIndex, code, customIo = null) {
+    const io = customIo || this.io;
+    const analysis = await fairPlayService.analyzeCode(code);
+
+    // Find pending solve matching this teamDuelId + userId (and optional problemIndex)
+    let pendingKey = null;
+    let pending = null;
+    for (const [k, v] of this.pendingVerifications.entries()) {
+      if (k.startsWith(`team_${teamDuelId}_${userId}_`)) {
+        if (!problemIndex || String(v.problemIndex) === String(problemIndex)) {
+          pendingKey = k;
+          pending = v;
+          break;
+        }
+      }
+    }
+
+    const [[duel]] = await pool.query('SELECT * FROM team_duels WHERE id = ?', [teamDuelId]);
+    if (!duel) throw new Error('مبارزة الفرق غير موجودة.');
+
+    let problems = [];
+    try { problems = typeof duel.problems_json === 'string' ? JSON.parse(duel.problems_json) : (duel.problems_json || []); } catch (e) {}
+    let customTeamNames = [];
+    try { customTeamNames = typeof duel.team_names_json === 'string' ? JSON.parse(duel.team_names_json) : (duel.team_names_json || []); } catch (e) {}
+    const defaultTeamNames = ['Alpha', 'Beta', 'Gamma', 'Delta'];
+
+    if (pendingKey) this.pendingVerifications.delete(pendingKey);
+
+    // If AI_GENERATED -> Disqualify the cheating team and award win to the opposing team!
+    if (analysis.verdict === 'AI_GENERATED' && analysis.ai_probability >= 0.55) {
+      const aiPct = Math.round(analysis.ai_probability * 100);
+      const cheaterTeamIdx = pending ? pending.teamIdx : 0;
+      const winnerTeamIdx = cheaterTeamIdx === 0 ? 1 : 0;
+      const cheaterTeamName = customTeamNames[cheaterTeamIdx] || defaultTeamNames[cheaterTeamIdx] || `الفريق ${cheaterTeamIdx + 1}`;
+      const winnerTeamName = customTeamNames[winnerTeamIdx] || defaultTeamNames[winnerTeamIdx] || `الفريق ${winnerTeamIdx + 1}`;
+      const cheaterName = pending?.userName || 'اللاعب';
+
+      await pool.query(
+        'UPDATE team_duels SET result = "completed", winner_team_idx = ?, end_time = NOW() WHERE id = ?',
+        [winnerTeamIdx, teamDuelId]
+      );
+
+      const outcome = {
+        teamDuelId: Number(teamDuelId),
+        winnerTeamIdx,
+        winnerTeamName,
+        cheaterTeamIdx,
+        cheaterTeamName,
+        cheaterName,
+        isAiCheat: true,
+        aiProbabilityPct: aiPct,
+        message: `🛡️ تم إنهاء مبارزة الفرق! كشف نظام AI Fair-Play استخدام ${cheaterName} (${cheaterTeamName}) لكود AI (${aiPct}%) وتم احتساب الفوز لفريق ${winnerTeamName}!`
+      };
+
+      if (io) {
+        io.to(`team_room_${teamDuelId}`).emit('team_duel_concluded', outcome);
+      }
+      await this.broadcastTeamDuelState(teamDuelId);
+      return { analysis, disqualified: true, outcome };
+    }
+
+    // HUMAN_WRITTEN -> Record the solve and evaluate team winner!
+    if (pending) {
+      this.verifiedSolves.add(pendingKey);
+      const [insertResult] = await pool.query(
+        `INSERT IGNORE INTO team_duel_solves
+           (team_duel_id, team_idx, user_id, problem_index, problem_name, cf_submission_id, solved_at)
+         VALUES (?, ?, ?, ?, ?, ?, FROM_UNIXTIME(?))`,
+        [
+          duel.id,
+          pending.teamIdx,
+          pending.userId,
+          pending.problemIndex,
+          pending.problemName,
+          pending.submissionId,
+          pending.creationTimeSeconds || Math.floor(Date.now() / 1000)
+        ]
+      );
+      if (insertResult.affectedRows > 0 && io) {
+        io.to(`team_room_${duel.id}`).emit('team_duel_problem_solved', {
+          teamDuelId: duel.id,
+          teamIdx: pending.teamIdx,
+          teamName: pending.teamName,
+          userId: pending.userId,
+          userName: pending.userName,
+          problemIndex: pending.problemIndex,
+          problemName: pending.problemName
+        });
+      }
+      await this.broadcastTeamDuelState(duel.id);
+      await this.evaluateTeamDuelWinner(duel, problems, customTeamNames, defaultTeamNames);
+    }
+
+    return { analysis, disqualified: false, verified: true };
   }
 
   async evaluateTeamDuelWinner(duel, problems, customTeamNames, defaultTeamNames) {

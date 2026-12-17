@@ -1,4 +1,5 @@
 const pool = require('../config/db');
+const fairPlayService = require('./fairPlayService');
 
 /**
  * In-memory ranked duel matchmaking queue
@@ -10,6 +11,8 @@ class RankedMatchmaker {
   constructor() {
     this.queue = []; // Array of queued players
     this.io = null;
+    this.pendingVerifications = new Map();
+    this.verifiedSolves = new Set();
   }
 
   setIo(io) {
@@ -226,7 +229,7 @@ class RankedMatchmaker {
    * Conclude a ranked duel: update DB, award ranked points
    * Winner: +25 points, Loser: -15 points (min 0)
    */
-  async concludeRankedDuel(duelId, winnerId, loserId) {
+  async concludeRankedDuel(duelId, winnerId, loserId, extraOutcome = {}) {
     const WINNER_POINTS = 25;
     const LOSER_POINTS = -15;
 
@@ -310,12 +313,13 @@ class RankedMatchmaker {
       };
 
       // Emit to both players in the ranked room
+      const finalOutcome = { ...outcome, ...extraOutcome };
       if (this.io) {
-        this.io.to(`ranked_room_${duelId}`).emit('ranked_duel_concluded', outcome);
+        this.io.to(`ranked_room_${duelId}`).emit('ranked_duel_concluded', finalOutcome);
       }
 
       console.log(`[RankedMatchmaker] Ranked duel #${duelId} concluded. Winner: ${winnerName} (+${WINNER_POINTS} pts)`);
-      return outcome;
+      return finalOutcome;
     } catch (err) {
       console.error('[RankedMatchmaker] concludeRankedDuel error:', err.message);
       return null;
@@ -449,11 +453,58 @@ class RankedMatchmaker {
       }
 
       if (winnerId) {
-        await this.concludeRankedDuel(duel.id, winnerId, loserId);
+        const verKey = `${duel.id}_${winnerId}`;
+        if (!this.verifiedSolves.has(verKey)) {
+          const winnerName = Number(winnerId) === Number(duel.player1_id)
+            ? (duel.p1_display || duel.p1_username)
+            : (duel.p2_display || duel.p2_username);
+          const payload = {
+            duelId: duel.id,
+            userId: winnerId,
+            userName: winnerName,
+            loserId,
+            problemName: problem.name || 'Ranked Problem'
+          };
+          this.pendingVerifications.set(verKey, payload);
+          if (this.io) {
+            this.io.to(`ranked_room_${duel.id}`).emit('ranked_fairplay_verification_required', payload);
+          }
+          console.log(`[Ranked FairPlay Gate] Duel #${duel.id} | Holding win for ${winnerName} pending SageMaker check`);
+        } else {
+          await this.concludeRankedDuel(duel.id, winnerId, loserId);
+        }
       }
     } catch (err) {
       console.error(`[RankedMatchmaker] checkRankedDuelSubmissions #${duel.id} error:`, err.message);
     }
+  }
+
+  async verifyRankedFairPlay(duelId, userId, code) {
+    const [duels] = await pool.query('SELECT * FROM ranked_duels WHERE id = ?', [duelId]);
+    if (duels.length === 0) throw new Error('المبارزة المصنفة غير موجودة.');
+    const duel = duels[0];
+    const isP1 = Number(duel.player1_id) === Number(userId);
+    const opponentId = isP1 ? duel.player2_id : duel.player1_id;
+
+    const analysis = await fairPlayService.analyzeCode(code);
+    const verKey = `${duelId}_${userId}`;
+    this.pendingVerifications.delete(verKey);
+
+    let outcome = null;
+    if (analysis.verdict === 'AI_GENERATED' && analysis.ai_probability >= 0.55) {
+      const aiPct = Math.round(analysis.ai_probability * 100);
+      outcome = await this.concludeRankedDuel(duelId, opponentId, userId, {
+        isAiCheat: true,
+        cheaterId: userId,
+        aiProbability: analysis.ai_probability,
+        aiProbabilityPct: aiPct,
+        message: `🛡️ تم إنهاء المبارزة المصنفة! كشف نظام AI Fair-Play كوداً مولّداً بالذكاء الاصطناعي (${aiPct}%) وتم احتساب الفوز للمنافس!`
+      });
+    } else {
+      this.verifiedSolves.add(verKey);
+      outcome = await this.concludeRankedDuel(duelId, userId, opponentId);
+    }
+    return { analysis, outcome, disqualified: Boolean(outcome?.isAiCheat) };
   }
 }
 
