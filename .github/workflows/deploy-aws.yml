@@ -63,21 +63,22 @@ jobs:
           for TASK in $OLD_TASKS; do
             if [ -n "$TASK" ] && [ "$TASK" != "None" ]; then
               echo "Stopping previous task: $TASK"
-              aws ecs stop-task --cluster $ECS_CLUSTER --task "$TASK" --reason "CI/CD rolling update (${GITHUB_SHA:0:7})" >/dev/null
+              aws ecs stop-task --cluster $ECS_CLUSTER --task "$TASK" --reason "CI/CD rolling update (${GITHUB_SHA:0:7})" >/dev/null || true
             fi
           done
 
       - name: Verify live ALB health check
         run: |
-          echo "Waiting for ECS task to become healthy behind ALB..."
-          for i in $(seq 1 24); do
+          echo "Waiting 25s for new ECS container to start and register with ALB..."
+          sleep 25
+          for i in $(seq 1 30); do
             sleep 5
-            if curl -fsS "$ALB_HEALTH_URL" | grep -q '"healthy"'; then
+            if curl -fsSL "$ALB_HEALTH_URL" | grep -q '"healthy"'; then
               echo "✅ Deployment verified healthy!"
-              curl -fsS "$ALB_HEALTH_URL"
+              curl -fsSL "$ALB_HEALTH_URL"
               exit 0
             fi
-            echo "Attempt $i/24: waiting for ALB target health..."
+            echo "Attempt $i/30: waiting for ALB target health..."
           done
           echo "❌ Timed out waiting for ALB health check"
           exit 1
