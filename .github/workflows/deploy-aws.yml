@@ -11,7 +11,7 @@ env:
   ECR_REPOSITORY: 3adela-app
   ECS_CLUSTER: 3adela-cluster
   ECS_SERVICE: 3adela-app-service
-  ALB_HEALTH_URL: http://3adela-alb-340687138.eu-north-1.elb.amazonaws.com/api/health
+  ALB_HEALTH_URL: https://3adela.duckdns.org/api/health
 
 jobs:
   build-and-deploy:

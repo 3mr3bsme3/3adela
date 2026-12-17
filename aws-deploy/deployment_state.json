@@ -43,5 +43,7 @@
   "listener_arn": "arn:aws:elasticloadbalancing:eu-north-1:462703782761:listener/app/3adela-alb/df01c129ca220dab/ae3cbb4d5b4e4d56",
   "rds_endpoint": "adela-mysql-db.cfssakaogdvd.eu-north-1.rds.amazonaws.com",
   "ecs_task_def_arn": "arn:aws:ecs:eu-north-1:462703782761:task-definition/3adela-app-task:1",
-  "ecs_service": "3adela-app-service"
+  "ecs_service": "3adela-app-service",
+  "acm_cert_arn": "arn:aws:acm:eu-north-1:462703782761:certificate/bd754825-b167-4796-ab6f-9d5f9b0009bd",
+  "https_listener_arn": "arn:aws:elasticloadbalancing:eu-north-1:462703782761:listener/app/3adela-alb/df01c129ca220dab/df4b21bb42389859"
 }
