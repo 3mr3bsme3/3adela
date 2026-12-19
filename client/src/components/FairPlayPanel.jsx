@@ -14,8 +14,8 @@ export default function FairPlayPanel({
   onDisqualified = null,
   onVerified = null,
   verificationAlert = null,
-  title = 'فحص النزاهة بالذكاء الاصطناعي (AI Fair-Play • AWS SageMaker)',
-  subtitle = 'الصق كود الحل للتحقق الفوري عبر موديل LightGBM على AWS SageMaker — كشف كود AI يُقصي الغاش ويحتسب الفوز للمنافس فوراً.'
+  title = 'فحص النزاهة بالذكاء الاصطناعي (AI Fair-Play)',
+  subtitle = 'الصق كود الحل للتحقق الفوري بالذكاء الاصطناعي — كشف كود AI يُقصي الغاش ويحتسب الفوز للمنافس فوراً.'
 }) {
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
@@ -55,7 +55,7 @@ export default function FairPlayPanel({
         onVerified(analysis);
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'تعذر الاتصال بخدمة AI Fair-Play على AWS SageMaker.');
+      setError(err.response?.data?.message || 'تعذر الاتصال بخدمة فحص النزاهة بالذكاء الاصطناعي.');
     } finally {
       setLoading(false);
     }
@@ -96,7 +96,7 @@ export default function FairPlayPanel({
           ) : (
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-mono bg-cyan-500/10 text-cyan-300 border border-cyan-500/30">
               <Cpu className="w-3.5 h-3.5" />
-              AWS SageMaker Ready
+              AI Fair-Play Ready
             </span>
           )}
         </div>
@@ -107,7 +107,7 @@ export default function FairPlayPanel({
         <div className="flex items-center gap-2.5 p-3 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-200 text-xs">
           <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400" />
           <span>
-            تم رصد حل Accepted لـ <strong>{verificationAlert.userName}</strong> على Codeforces — الصق كود الحل هنا لتأكيد النزاهة عبر AWS SageMaker (وفي حالة كشف AI يتم إلغاء الفوز فوراً لصالح المنافس).
+            تم رصد حل Accepted لـ <strong>{verificationAlert.userName}</strong> على Codeforces — الصق كود الحل هنا لتأكيد النزاهة بالذكاء الاصطناعي (وفي حالة كشف AI يتم إلغاء الفوز فوراً لصالح المنافس).
           </span>
         </div>
       )}
@@ -118,7 +118,7 @@ export default function FairPlayPanel({
         value={code}
         onChange={(e) => setCode(e.target.value)}
         rows={6}
-        placeholder="// الصق هنا كود الحل (C++ / Python / Java) لفحصه عبر AWS API Gateway (WAF) → Lambda → SageMaker..."
+        placeholder="// الصق هنا كود الحل (C++ / Python / Java) لفحصه عبر نظام عديلة للنزاهة..."
         className="w-full min-h-[140px] rounded-xl bg-[#060810] border border-white/10 p-3.5 text-xs sm:text-sm font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 resize-y"
       />
 
@@ -169,7 +169,7 @@ export default function FairPlayPanel({
           {loading ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin" />
-              <span>جاري الفحص عبر AWS SageMaker...</span>
+              <span>جاري الفحص بالذكاء الاصطناعي...</span>
             </>
           ) : (
             <>
@@ -180,7 +180,7 @@ export default function FairPlayPanel({
         </button>
 
         <span dir="ltr" className="text-[11px] text-slate-500 font-mono">
-          ECS → API Gateway (WAF) → Lambda → SageMaker
+          3adela AI Fair-Play Engine
         </span>
       </div>
     </div>

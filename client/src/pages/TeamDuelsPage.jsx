@@ -1837,7 +1837,7 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
                   suspectUserId={user.id}
                   problemIndex={teamFpAlert.problemIndex}
                   verificationAlert={teamFpAlert}
-                  title={`🛡️ وصلت لـ Accepted في (${teamFpAlert.problemName})! تأكيد النزاهة عبر AWS SageMaker`}
+                  title={`🛡️ وصلت لـ Accepted في (${teamFpAlert.problemName})! تأكيد النزاهة بالذكاء الاصطناعي`}
                   subtitle="الصق الكود الذي سلمته على Codeforces لتأكيد أنه بشري واحتساب النقطة لفريقك — لو طلع AI يتم إقصاء الفريق فوراً."
                   onDisqualified={() => setTeamFpAlert(null)}
                   onVerified={() => setTeamFpAlert(null)}
@@ -1848,7 +1848,7 @@ export default function TeamDuelsPage({ user, onRequireLogin, onRequireVerificat
 
           {teamFpAlert && activeDuel?.result === 'in_progress' && user && Number(teamFpAlert.userId) !== Number(user.id) && (
             <div dir="rtl" className="fixed bottom-4 left-4 right-4 max-w-2xl mx-auto z-40 p-3.5 rounded-2xl bg-amber-950/90 border border-amber-400/50 text-amber-200 text-xs sm:text-sm font-semibold shadow-2xl animate-pulse">
-              ⏳ اللاعب <strong>{teamFpAlert.userName}</strong> ({teamFpAlert.teamName}) وصل لـ Accepted في <strong>{teamFpAlert.problemName}</strong> — جاري فحص النزاهة عبر AWS SageMaker... استمروا في الحل!
+              ⏳ اللاعب <strong>{teamFpAlert.userName}</strong> ({teamFpAlert.teamName}) وصل لـ Accepted في <strong>{teamFpAlert.problemName}</strong> — جاري فحص النزاهة بالذكاء الاصطناعي... استمروا في الحل!
             </div>
           )}
         </div>

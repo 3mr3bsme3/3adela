@@ -670,7 +670,7 @@ export default function DuelsPage({ user, onRequireLogin, onRequireVerification 
               matchId={activeDuel?.id}
               suspectUserId={user.id}
               verificationAlert={fairPlayAlert}
-              title="🛡️ وصلت لـ Accepted! خطوة أخيرة: تأكيد النزاهة عبر AWS SageMaker"
+              title="🛡️ وصلت لـ Accepted! خطوة أخيرة: تأكيد النزاهة بالذكاء الاصطناعي"
               subtitle="الصق الكود الذي سلمته على Codeforces لتأكيد أنه بشري وإعلان فوزك رسمياً — لو طلع الكود AI يتم احتساب الفوز لمنافسك فوراً."
               onDisqualified={(outcome) => {
                 setFairPlayAlert(null);
@@ -685,7 +685,7 @@ export default function DuelsPage({ user, onRequireLogin, onRequireVerification 
       {fairPlayAlert && !matchOutcome && user && Number(fairPlayAlert.userId) !== Number(user.id) && (
         <div dir="rtl" className="mb-4 p-3.5 rounded-2xl bg-amber-500/15 border border-amber-400/50 text-amber-200 text-xs sm:text-sm font-semibold flex items-center justify-between gap-3 animate-pulse">
           <span>
-            ⏳ منافسك (<strong>{fairPlayAlert.userName}</strong>) وصل لـ Accepted — جاري التحقق من نزاهة كوده عبر <strong>AWS SageMaker</strong>... استمر في الحل عادي!
+            ⏳ منافسك (<strong>{fairPlayAlert.userName}</strong>) وصل لـ Accepted — جاري التحقق من نزاهة كوده بالذكاء الاصطناعي... استمر في الحل عادي!
           </span>
         </div>
       )}
@@ -742,8 +742,8 @@ export default function DuelsPage({ user, onRequireLogin, onRequireVerification 
                   ? 'انتهى الوقت المحدد للمبارزة وتساوت نتائج المتنافسين.'
                   : matchOutcome.isAiCheat
                     ? (isUserWinner
-                        ? `كشف نظام عديلة AI Fair-Play (SageMaker) أن منافسك (${matchOutcome.loserName || 'الخصم'}) استخدم كوداً مولّداً بالذكاء الاصطناعي (بنسبة ${matchOutcome.aiProbabilityPct || 90}%) وتم إغلاق المبارزة واحتساب الفوز لك رسمياً!`
-                        : `كشف نظام عديلة AI Fair-Play (SageMaker) أن الحل المقدم مولّد بالذكاء الاصطناعي (بنسبة ${matchOutcome.aiProbabilityPct || 90}%). تم إقصاؤك وإغلاق المبارزة واحتساب الفوز لمنافسك!`)
+                        ? `كشف نظام عديلة للنزاهة (AI Fair-Play) أن منافسك (${matchOutcome.loserName || 'الخصم'}) استخدم كوداً مولّداً بالذكاء الاصطناعي (بنسبة ${matchOutcome.aiProbabilityPct || 90}%) وتم إغلاق المبارزة واحتساب الفوز لك رسمياً!`
+                        : `كشف نظام عديلة للنزاهة (AI Fair-Play) أن الحل المقدم مولّد بالذكاء الاصطناعي (بنسبة ${matchOutcome.aiProbabilityPct || 90}%). تم إقصاؤك وإغلاق المبارزة واحتساب الفوز لمنافسك!`)
                     : matchOutcome.isForfeit
                       ? (isUserWinner
                           ? `انسحب منافسك (${matchOutcome.loserName || 'الخصم'}) من الغرفة وتعتبر أنت الفائز في هذه المبارزة رسمياً!`

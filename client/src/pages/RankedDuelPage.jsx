@@ -337,7 +337,7 @@ export default function RankedDuelPage({ user, onRequireLogin, onRequireVerifica
         )}
 
         {/* Mandatory Fair-Play Modal for Ranked Solver (Opponent keeps solving!) */}
-        {rankedFpAlert && phase === 'active' && user && Number(rankedFpAlert.userId) === Number(user.id) && (
+        {rankedFpAlert && phase === 'in_match' && user && Number(rankedFpAlert.userId) === Number(user.id) && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-fadeIn">
             <div className="w-full max-w-2xl">
               <FairPlayPanel
@@ -345,7 +345,7 @@ export default function RankedDuelPage({ user, onRequireLogin, onRequireVerifica
                 matchId={activeDuel?.duelId || activeDuel?.id}
                 suspectUserId={user.id}
                 verificationAlert={rankedFpAlert}
-                title="🛡️ وصلت لـ Accepted! تأكيد النزاهة المصنف عبر AWS SageMaker"
+                title="🛡️ وصلت لـ Accepted! تأكيد النزاهة المصنف بالذكاء الاصطناعي"
                 subtitle="الصق الكود الذي سلمته على Codeforces لتأكيد أنه بشري وإعلان فوزك المصنف — لو طلع AI يفوز منافسك فوراً."
                 onDisqualified={(outcome) => {
                   setRankedFpAlert(null);
@@ -359,9 +359,9 @@ export default function RankedDuelPage({ user, onRequireLogin, onRequireVerifica
           </div>
         )}
 
-        {rankedFpAlert && phase === 'active' && user && Number(rankedFpAlert.userId) !== Number(user.id) && (
+        {rankedFpAlert && phase === 'in_match' && user && Number(rankedFpAlert.userId) !== Number(user.id) && (
           <div dir="rtl" className="fixed bottom-4 left-4 right-4 max-w-2xl mx-auto z-40 p-3.5 rounded-2xl bg-amber-950/90 border border-amber-400/50 text-amber-200 text-xs sm:text-sm font-semibold shadow-2xl animate-pulse">
-            ⏳ منافسك (<strong>{rankedFpAlert.userName}</strong>) وصل لـ Accepted — جاري التحقق من نزاهة كوده عبر <strong>AWS SageMaker</strong>... استمر في الحل عادي!
+            ⏳ منافسك (<strong>{rankedFpAlert.userName}</strong>) وصل لـ Accepted — جاري التحقق من نزاهة كوده بالذكاء الاصطناعي... استمر في الحل عادي!
           </div>
         )}
       </div>
@@ -779,13 +779,21 @@ function ResultView({ matchResult, userId, onPlayAgain }) {
         isWinner ? 'bg-emerald-900/30 border-emerald-500/50 shadow-[0_0_40px_rgba(16,185,129,0.2)]' :
                    'bg-rose-900/30 border-rose-500/50 shadow-[0_0_40px_rgba(239,68,68,0.2)]'
       }`}>
-        <div className={`text-5xl font-black mb-2 ${isDraw ? 'text-slate-300' : isWinner ? 'text-emerald-400' : 'text-rose-400'}`}>
-          {isDraw ? 'تعادل' : isWinner ? 'فوز!' : 'خسارة'}
+        <div className={`text-4xl font-black mb-2 ${isDraw ? 'text-slate-300' : isWinner ? 'text-emerald-400' : 'text-rose-400'}`}>
+          {isDraw
+            ? 'تعادل'
+            : matchResult?.isAiCheat
+              ? (isWinner ? '🛡️ فزت بسبب غش منافسك بالـ AI!' : '🤖 خسرت بسبب استخدام AI!')
+              : (isWinner ? 'فوز!' : 'خسارة')}
         </div>
 
         {matchResult.winnerName && !isDraw && (
-          <p className="text-slate-400 text-sm mb-4">
-            {isWinner ? `أحسنت! فزت على ${matchResult.loserName}` : `فاز عليك ${matchResult.winnerName}`}
+          <p className="text-slate-300 text-sm mb-4">
+            {matchResult?.isAiCheat
+              ? (isWinner
+                  ? `كشف نظام عديلة للنزاهة (AI Fair-Play) أن منافسك (${matchResult.loserName}) استخدم كوداً مولّداً بالذكاء الاصطناعي (بنسبة ${matchResult.aiProbabilityPct || 90}%) وتم احتساب الفوز لك!`
+                  : `كشف نظام عديلة للنزاهة (AI Fair-Play) أن الحل المقدم مولّد بالذكاء الاصطناعي (بنسبة ${matchResult.aiProbabilityPct || 90}%). تم إقصاؤك واحتساب الفوز لمنافسك!`)
+              : (isWinner ? `أحسنت! فزت على ${matchResult.loserName}` : `فاز عليك ${matchResult.winnerName}`)}
           </p>
         )}
         {isDraw && <p className="text-slate-400 text-sm mb-4">{matchResult.message}</p>}

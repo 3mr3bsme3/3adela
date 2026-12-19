@@ -65,6 +65,8 @@ export default function DuelMediaRoom({
   const localStreamRef = useRef(null);      // camera stream
   const localAudioStreamRef = useRef(null); // mic-only stream
   const localScreenStreamRef = useRef(null);
+  const remoteVideoStreamRef = useRef(null);
+  const remoteAudioStreamRef = useRef(null);
 
   // Web Audio API analyser refs for live mic level indicator
   const audioContextRef = useRef(null);
@@ -84,6 +86,20 @@ export default function DuelMediaRoom({
   const myAvatarUrl = user?.avatar_url && !String(user.avatar_url).includes('default_warrior.png') ? user.avatar_url : null;
   const rawOppAvatar = opponent?.avatar_url || opponent?.avatarUrl || null;
   const opponentAvatarUrl = rawOppAvatar && !String(rawOppAvatar).includes('default_warrior.png') ? rawOppAvatar : null;
+
+  // Keep remote video elements bound to the live remote MediaStream across re-renders / theater toggle
+  useEffect(() => {
+    const stream = remoteVideoStreamRef.current;
+    if (!stream) return;
+    if (remoteVideoRef.current && remoteVideoRef.current.srcObject !== stream) {
+      remoteVideoRef.current.srcObject = stream;
+      remoteVideoRef.current.play().catch(() => {});
+    }
+    if (remoteTheaterRef.current && remoteTheaterRef.current.srcObject !== stream) {
+      remoteTheaterRef.current.srcObject = stream;
+      remoteTheaterRef.current.play().catch(() => {});
+    }
+  }, [remoteMediaState.isCameraOn, remoteMediaState.isScreenShareOn, theaterTile, isExpanded]);
 
   // Sync remoteAudioRef mute state whenever remoteMediaState.isMicOn changes
   useEffect(() => {
@@ -275,20 +291,44 @@ export default function DuelMediaRoom({
     }
 
     const pc = new RTCPeerConnection({
+      iceCandidatePoolSize: 4,
       iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun1.l.google.com:19302' },
-        { urls: 'stun:stun2.l.google.com:19302' }
+        { urls: 'stun:stun2.l.google.com:19302' },
+        {
+          urls: 'turn:openrelay.metered.ca:80',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
+        },
+        {
+          urls: 'turn:openrelay.metered.ca:443',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
+        },
+        {
+          urls: 'turns:openrelay.metered.ca:443?transport=tcp',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
+        }
       ]
     });
     pcRef.current = pc;
+
+    pc.oniceconnectionstatechange = () => {
+      if (pc.iceConnectionState === 'failed') {
+        pc.restartIce?.();
+        sendWebRtcOffer();
+      }
+    };
 
     pc.ontrack = (event) => {
       const track = event.track;
       if (!track) return;
 
       if (track.kind === 'video') {
-        const videoStream = new MediaStream([track]);
+        const videoStream = (event.streams && event.streams[0]) ? event.streams[0] : new MediaStream([track]);
+        remoteVideoStreamRef.current = videoStream;
         if (remoteVideoRef.current) {
           remoteVideoRef.current.srcObject = videoStream;
           remoteVideoRef.current.play().catch(() => {});
@@ -299,7 +339,8 @@ export default function DuelMediaRoom({
         }
         setRemoteMediaState(prev => ({ ...prev, isCameraOn: true }));
       } else if (track.kind === 'audio') {
-        const audioStream = new MediaStream([track]);
+        const audioStream = (event.streams && event.streams[0]) ? event.streams[0] : new MediaStream([track]);
+        remoteAudioStreamRef.current = audioStream;
         remoteMicOnRef.current = true;
         setRemoteMediaState(prev => ({ ...prev, isMicOn: true }));
 
@@ -342,7 +383,7 @@ export default function DuelMediaRoom({
   useEffect(() => {
     const onMediaSignal = async ({ senderId, signal, type }) => {
       if (senderId && user?.id && Number(senderId) === Number(user.id)) return;
-      if (provider !== 'webrtc') return;
+      if (lkRoomRef.current) return;
       if (!pcRef.current) initWebRtcP2P();
 
       const pc = pcRef.current;
