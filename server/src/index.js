@@ -307,6 +307,9 @@ io.on('connection', (socket) => {
   // 7. LiveKit & WebRTC Media Signaling (Camera, Mic, Screen Share)
   socket.on('join_media_room', ({ roomId, userId }) => {
     if (!roomId) return;
+    if (userId && !socket.data.user) {
+      socket.data.user = { id: userId };
+    }
     socket.join(`media_room_${roomId}`);
     socket.to(`media_room_${roomId}`).to(`room_${roomId}`).to(`team_room_${roomId}`).emit('peer_joined_media', {
       roomId,
@@ -314,9 +317,9 @@ io.on('connection', (socket) => {
     });
   });
 
-  socket.on('media_signal', ({ roomId, targetUserId, signal, type }) => {
+  socket.on('media_signal', ({ roomId, senderId, targetUserId, signal, type }) => {
     socket.to(`media_room_${roomId}`).to(`room_${roomId}`).to(`team_room_${roomId}`).emit('media_signal', {
-      senderId: socket.data.user?.id,
+      senderId: senderId || socket.data.user?.id,
       senderName: socket.data.user?.display_name || socket.data.user?.username,
       targetUserId,
       signal,

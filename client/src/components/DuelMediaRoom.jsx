@@ -59,6 +59,7 @@ export default function DuelMediaRoom({
 
   // Native WebRTC Fallback Refs
   const pcRef = useRef(null);
+  const signalQueueRef = useRef(Promise.resolve());
   const pendingCandidatesRef = useRef([]);
   const audioSenderRef = useRef(null);
   const videoSenderRef = useRef(null);
@@ -183,23 +184,31 @@ export default function DuelMediaRoom({
     setMicLevel(0);
   };
 
-  // Helper to create & send a WebRTC Offer
-  const sendWebRtcOffer = async () => {
-    if (!pcRef.current) return;
-    try {
-      const offer = await pcRef.current.createOffer({
-        offerToReceiveAudio: true,
-        offerToReceiveVideo: true
-      });
-      await pcRef.current.setLocalDescription(offer);
-      socket.emit('media_signal', {
-        roomId: matchId,
-        signal: pcRef.current.localDescription,
-        type: 'offer'
-      });
-    } catch (e) {
-      console.warn('[WebRTC CreateOffer Error]', e);
-    }
+  // Helper to create & send a WebRTC Offer (strictly serialized via signalQueueRef)
+  const sendWebRtcOffer = (iceRestart = false) => {
+    signalQueueRef.current = signalQueueRef.current.then(async () => {
+      if (!pcRef.current) return;
+      const pc = pcRef.current;
+      try {
+        if (pc.signalingState !== 'stable') return;
+        const offer = await pc.createOffer({
+          offerToReceiveAudio: true,
+          offerToReceiveVideo: true,
+          iceRestart
+        });
+        if (pc.signalingState !== 'stable') return;
+        await pc.setLocalDescription(offer);
+        socket.emit('media_signal', {
+          roomId: matchId,
+          senderId: user?.id,
+          signal: pc.localDescription,
+          type: 'offer'
+        });
+      } catch (e) {
+        console.warn('[WebRTC CreateOffer Error]', e);
+      }
+    });
+    return signalQueueRef.current;
   };
 
   // 1. Initialize LiveKit or WebRTC connection on mount
@@ -316,9 +325,16 @@ export default function DuelMediaRoom({
     pcRef.current = pc;
 
     pc.oniceconnectionstatechange = () => {
+      console.log('[WebRTC ICE State]', pc.iceConnectionState);
       if (pc.iceConnectionState === 'failed') {
-        pc.restartIce?.();
-        sendWebRtcOffer();
+        const isInitiator = !opponent?.id || Number(user?.id) > Number(opponent?.id);
+        if (isInitiator) {
+          setTimeout(() => {
+            if (pcRef.current === pc && pc.iceConnectionState === 'failed') {
+              sendWebRtcOffer(true);
+            }
+          }, 1500);
+        }
       }
     };
 
@@ -359,6 +375,7 @@ export default function DuelMediaRoom({
       if (event.candidate) {
         socket.emit('media_signal', {
           roomId: matchId,
+          senderId: user?.id,
           signal: event.candidate,
           type: 'candidate'
         });
@@ -379,46 +396,62 @@ export default function DuelMediaRoom({
     }
   };
 
-  // 3. Socket event listeners
+  // 3. Socket event listeners (strictly serialized Perfect Negotiation)
   useEffect(() => {
-    const onMediaSignal = async ({ senderId, signal, type }) => {
+    const onMediaSignal = ({ senderId, signal, type }) => {
       if (senderId && user?.id && Number(senderId) === Number(user.id)) return;
       if (lkRoomRef.current) return;
-      if (!pcRef.current) initWebRtcP2P();
 
-      const pc = pcRef.current;
-      try {
-        if (type === 'offer') {
-          if (pc.signalingState !== 'stable') {
-            try {
-              await pc.setLocalDescription({ type: 'rollback' });
-            } catch (e) {}
-          }
-          await pc.setRemoteDescription(new RTCSessionDescription(signal));
-          await flushPendingCandidates();
+      signalQueueRef.current = signalQueueRef.current.then(async () => {
+        if (!pcRef.current) initWebRtcP2P();
+        const pc = pcRef.current;
+        if (!pc) return;
 
-          const answer = await pc.createAnswer();
-          await pc.setLocalDescription(answer);
-          socket.emit('media_signal', {
-            roomId: matchId,
-            signal: pc.localDescription,
-            type: 'answer'
-          });
-        } else if (type === 'answer') {
-          if (pc.signalingState === 'have-local-offer') {
-            await pc.setRemoteDescription(new RTCSessionDescription(signal));
+        try {
+          if (type === 'offer') {
+            const isPolite = senderId && user?.id ? Number(user.id) < Number(senderId) : true;
+            if (pc.signalingState !== 'stable') {
+              if (!isPolite) {
+                // Impolite peer ignores colliding offer; polite peer will accept ours
+                return;
+              }
+              await Promise.all([
+                pc.setLocalDescription({ type: 'rollback' }),
+                pc.setRemoteDescription(new RTCSessionDescription(signal))
+              ]);
+            } else {
+              await pc.setRemoteDescription(new RTCSessionDescription(signal));
+            }
             await flushPendingCandidates();
+
+            if (pc.signalingState === 'have-remote-offer') {
+              const answer = await pc.createAnswer();
+              if (pc.signalingState === 'have-remote-offer') {
+                await pc.setLocalDescription(answer);
+                socket.emit('media_signal', {
+                  roomId: matchId,
+                  senderId: user?.id,
+                  signal: pc.localDescription,
+                  type: 'answer'
+                });
+              }
+            }
+          } else if (type === 'answer') {
+            if (pc.signalingState === 'have-local-offer') {
+              await pc.setRemoteDescription(new RTCSessionDescription(signal));
+              await flushPendingCandidates();
+            }
+          } else if (type === 'candidate') {
+            if (pc.remoteDescription && pc.remoteDescription.type) {
+              await pc.addIceCandidate(new RTCIceCandidate(signal));
+            } else {
+              pendingCandidatesRef.current.push(signal);
+            }
           }
-        } else if (type === 'candidate') {
-          if (pc.remoteDescription && pc.remoteDescription.type) {
-            await pc.addIceCandidate(new RTCIceCandidate(signal));
-          } else {
-            pendingCandidatesRef.current.push(signal);
-          }
+        } catch (e) {
+          console.warn('[WebRTC Signal Error]', e);
         }
-      } catch (e) {
-        console.warn('[WebRTC Signal Error]', e);
-      }
+      });
     };
 
     const onMediaStateUpdated = ({ userId, isCameraOn: cam, isMicOn: mic, isScreenShareOn: scr }) => {
